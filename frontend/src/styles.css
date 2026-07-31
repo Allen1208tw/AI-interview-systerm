@@ -1,0 +1,54 @@
+:root {
+  font-family: Inter, "Noto Sans TC", system-ui, sans-serif;
+  color: #172033;
+  background: #f4f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+}
+
+main {
+  width: min(34rem, calc(100vw - 3rem));
+  padding: 2.5rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 1rem 3rem rgb(23 32 51 / 10%);
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+  line-height: 1.25;
+}
+
+.summary {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+ul {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding: 0.75rem 0;
+  border-top: 1px solid #e7ecf3;
+}
+
+.success {
+  color: #087443;
+}
+
+.error {
+  color: #b42318;
+}
