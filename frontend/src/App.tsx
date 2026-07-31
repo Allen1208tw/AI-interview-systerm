@@ -8,6 +8,7 @@ const labels = {
   database: "資料庫",
   redis: "即時服務",
   worker: "背景工作",
+  configuration: "系統設定",
 } as const;
 
 export default function App() {

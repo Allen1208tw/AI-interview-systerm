@@ -1,5 +1,5 @@
 export type ComponentHealth = {
-  name: "database" | "redis" | "worker";
+  name: "database" | "redis" | "worker" | "configuration";
   status: "ok" | "error";
   detail: string | null;
 };

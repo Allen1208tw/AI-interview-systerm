@@ -11,6 +11,8 @@ def test_compose_has_required_services_and_local_bindings() -> None:
     assert compose["services"]["api"]["ports"] == ["127.0.0.1:8000:8000"]
     assert "ports" not in compose["services"]["mysql"]
     assert "ports" not in compose["services"]["redis"]
+    api_health_command = compose["services"]["api"]["healthcheck"]["test"][-1]
+    assert "http://127.0.0.1:8000/api/v1/health', timeout=2" in api_health_command
 
 
 def test_goal_one_has_single_verification_entrypoint() -> None:
