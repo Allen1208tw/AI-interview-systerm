@@ -23,6 +23,9 @@ logs/
 # Docker 本機資料
 .docker-data/
 
+# Git 隔離工作區
+.worktrees/
+
 # Python
 __pycache__/
 *.py[cod]
