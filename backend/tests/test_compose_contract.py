@@ -11,3 +11,9 @@ def test_compose_has_required_services_and_local_bindings() -> None:
     assert compose["services"]["api"]["ports"] == ["127.0.0.1:8000:8000"]
     assert "ports" not in compose["services"]["mysql"]
     assert "ports" not in compose["services"]["redis"]
+
+
+def test_goal_one_has_single_verification_entrypoint() -> None:
+    script = Path(__file__).parents[2] / "scripts" / "verify-goal-1.ps1"
+    assert script.is_file()
+    assert "docker compose config --quiet" in script.read_text(encoding="utf-8")
