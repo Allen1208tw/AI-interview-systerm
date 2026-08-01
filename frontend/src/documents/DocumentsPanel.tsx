@@ -9,6 +9,7 @@ import {
   type DocumentKind,
   type DocumentVersion,
 } from "./api";
+import { sourceTypeForFilename } from "./upload";
 
 function readFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -16,6 +17,15 @@ function readFile(file: File): Promise<string> {
     reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
     reader.onerror = () => reject(new Error("無法讀取文件"));
     reader.readAsDataURL(file);
+  });
+}
+
+function readTextFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("無法讀取文字文件"));
+    reader.readAsText(file);
   });
 }
 
@@ -44,12 +54,14 @@ export function DocumentsPanel() {
     setMessage("");
     try {
       const payload = file
-        ? {
-            kind,
-            source_type: file.name.toLowerCase().endsWith(".pdf") ? ("pdf" as const) : ("docx" as const),
-            content_base64: await readFile(file),
-            filename: file.name,
-          }
+        ? sourceTypeForFilename(file.name) === "text"
+          ? { kind, source_type: "text" as const, raw_text: await readTextFile(file), filename: file.name }
+          : {
+              kind,
+              source_type: sourceTypeForFilename(file.name),
+              content_base64: await readFile(file),
+              filename: file.name,
+            }
         : { kind, source_type: "text" as const, raw_text: text };
       await createVersion(payload);
       setText("");
@@ -92,7 +104,7 @@ export function DocumentsPanel() {
       </label>
       <label>
         上傳 PDF／DOCX
-        <input type="file" accept=".pdf,.docx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+        <input type="file" accept=".txt,.pdf,.docx" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
       </label>
       {!file && (
         <label>
@@ -101,7 +113,7 @@ export function DocumentsPanel() {
         </label>
       )}
       <button type="button" disabled={busy || (!file && !text.trim())} onClick={() => void submit()}>
-        {busy ? "解析中…" : "建立版本"}
+        {busy ? "分析中…" : "分析文件"}
       </button>
       {versions.map((version) => (
         <article className="document-version" key={version.id}>
