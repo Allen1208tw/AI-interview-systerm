@@ -27,8 +27,6 @@ services:
   api:
     build: ./backend
     env_file: .env
-    ports:
-      - "127.0.0.1:8000:8000"
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -49,11 +47,22 @@ services:
     build: ./frontend
     environment:
       VITE_API_PROXY_TARGET: http://api:8000
-    ports:
-      - "127.0.0.1:5173:5173"
     depends_on:
       api: { condition: service_healthy }
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web: { condition: service_started }
 
 volumes:
   mysql-data:
   redis-data:
+  caddy-data:
+  caddy-config:
