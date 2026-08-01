@@ -7,6 +7,7 @@ export type DocumentVersion = {
   content_hash: string;
   parsed_text: string;
   confidence: number;
+  needs_review: boolean;
   confirmed: boolean;
   created_at: string;
 };

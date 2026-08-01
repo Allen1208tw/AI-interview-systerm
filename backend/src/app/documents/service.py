@@ -136,6 +136,7 @@ class DocumentService:
             "content_hash": version.content_hash,
             "parsed_text": version.parsed_text,
             "confidence": version.confidence,
+            "needs_review": version.confidence < 100,
             "confirmed": version.confirmed_at is not None,
             "created_at": version.created_at.isoformat(),
         }

@@ -1,9 +1,11 @@
 import base64
 from datetime import UTC, datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.documents.parser import parse_content
+from app.documents.service import DocumentError
 from app.main import create_app
 
 
@@ -18,6 +20,8 @@ def test_local_parser_handles_text_docx_and_rejects_unreadable_pdf() -> None:
     text, confidence = parse_content("docx", None, base64.b64encode(stream.getvalue()).decode())
     assert text == "Python  FastAPI"
     assert confidence == 90
+    with pytest.raises(DocumentError, match="PDF 未找到可讀文字"):
+        parse_content("pdf", None, base64.b64encode(b"not-a-pdf").decode())
 
 
 class Mailer:
@@ -63,6 +67,7 @@ def test_member_versions_are_isolated_and_immutable() -> None:
         )
         assert created.status_code == 200
         assert created.json()["version"] == 1
+        assert created.json()["needs_review"] is False
         assert created.json()["confirmed"] is False
 
         second_version = client.post(
@@ -81,6 +86,13 @@ def test_member_versions_are_isolated_and_immutable() -> None:
 
         client.cookies.set("session", second.cookies.get("session"))
         assert client.get("/api/v1/documents/resume/versions").json() == []
+        assert client.post(
+            f"/api/v1/documents/versions/{created.json()['id']}/confirm"
+        ).status_code == 404
+        assert (
+            client.delete(f"/api/v1/documents/versions/{created.json()['id']}").status_code
+            == 404
+        )
 
         client.cookies.set("session", first.cookies.get("session"))
         version_id = second_version.json()["id"]

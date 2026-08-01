@@ -100,6 +100,7 @@ export function DocumentsPanel() {
         <article className="document-version" key={version.id}>
           <strong>第 {version.version} 版</strong>
           <span>信心 {version.confidence}%</span>
+          {version.needs_review && <span className="error">需要人工確認</span>}
           <p>{version.parsed_text}</p>
           {!version.confirmed && <button type="button" onClick={() => void confirm(version.id)}>確認此版本</button>}
           <button type="button" className="text-button" onClick={() => void remove(version.id)}>刪除</button>
