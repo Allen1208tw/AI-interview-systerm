@@ -13,6 +13,7 @@ def test_caddy_is_the_only_public_entrypoint() -> None:
 
     assert set(services) == {"caddy", "web", "api", "worker", "mysql", "redis"}
     assert services["caddy"]["ports"] == ["443:443"]
+    assert services["caddy"]["environment"]["APP_ADDRESS"] == "${APP_ADDRESS:?APP_ADDRESS is required}"
     for name in ("web", "api", "worker", "mysql", "redis"):
         assert "ports" not in services[name]
 
@@ -22,5 +23,6 @@ def test_caddy_uses_internal_tls_and_persistent_state() -> None:
     caddyfile = (Path(__file__).parents[2] / "caddy" / "Caddyfile").read_text(encoding="utf-8")
 
     assert "tls internal" in caddyfile
+    assert "{$APP_ADDRESS}:443" in caddyfile
     assert "caddy-data:/data" in compose["services"]["caddy"]["volumes"]
     assert "caddy-config:/config" in compose["services"]["caddy"]["volumes"]

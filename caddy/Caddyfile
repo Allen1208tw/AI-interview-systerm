@@ -2,7 +2,7 @@
     auto_https disable_redirects
 }
 
-:443 {
+{$APP_ADDRESS}:443 {
     tls internal
     reverse_proxy web:5173
 }

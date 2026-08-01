@@ -52,6 +52,8 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    environment:
+      APP_ADDRESS: ${APP_ADDRESS:?APP_ADDRESS is required}
     ports:
       - "443:443"
     volumes:
