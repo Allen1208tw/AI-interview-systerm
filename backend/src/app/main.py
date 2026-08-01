@@ -12,6 +12,8 @@ from app.documents.routes import create_documents_router
 from app.health.probes import get_health_service
 from app.health.routes import create_health_router
 from app.health.service import HealthService
+from app.jobs.provider import EmptyJobSearchProvider, JobSearchProvider
+from app.jobs.routes import create_jobs_router
 from app.settings import get_settings
 
 
@@ -25,6 +27,7 @@ def create_app(
     bootstrap_owner: tuple[str, str] | None = None,
     smtp_ready: bool = False,
     settings_encryption_key: str = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
+    job_search_provider: JobSearchProvider | None = None,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 
@@ -87,6 +90,9 @@ def create_app(
     app.include_router(create_auth_router(auth_provider))
     app.include_router(create_admin_router(auth_provider))
     app.include_router(create_documents_router(auth_provider))
+    app.include_router(
+        create_jobs_router(auth_provider, job_search_provider or EmptyJobSearchProvider())
+    )
 
     @app.get("/api/v1/health/live")
     def liveness() -> dict[str, str]:
