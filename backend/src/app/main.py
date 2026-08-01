@@ -8,6 +8,7 @@ from app.auth.admin_routes import create_admin_router
 from app.auth.mailer import SmtpMailer
 from app.auth.routes import create_auth_router
 from app.auth.service import AuthService, Mailer
+from app.documents.routes import create_documents_router
 from app.health.probes import get_health_service
 from app.health.routes import create_health_router
 from app.health.service import HealthService
@@ -85,6 +86,7 @@ def create_app(
 
     app.include_router(create_auth_router(auth_provider))
     app.include_router(create_admin_router(auth_provider))
+    app.include_router(create_documents_router(auth_provider))
 
     @app.get("/api/v1/health/live")
     def liveness() -> dict[str, str]:
