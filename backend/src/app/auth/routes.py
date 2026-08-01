@@ -77,7 +77,7 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
         return {"message": "驗證碼已重新寄出"}
 
     @router.post("/login")
-    def login(payload: LoginRequest, response: Response) -> dict[str, str]:
+    def login(payload: LoginRequest, request: Request, response: Response) -> dict[str, str]:
         try:
             user, token = provider().login(str(payload.email), payload.password)
         except AuthError as error:
@@ -86,7 +86,7 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
             "session",
             token,
             httponly=True,
-            secure=True,
+            secure=request.url.scheme == "https",
             samesite="strict",
             path="/",
         )

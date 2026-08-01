@@ -108,7 +108,7 @@ def test_user_can_verify_email_and_sign_in() -> None:
         assert login.cookies.get("session") is not None
         cookie_header = login.headers["set-cookie"].lower()
         assert "httponly" in cookie_header
-        assert "secure" in cookie_header
+        assert "secure" not in cookie_header
         assert "samesite=strict" in cookie_header
 
 
