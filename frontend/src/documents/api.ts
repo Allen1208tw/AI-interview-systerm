@@ -47,3 +47,7 @@ export function confirmVersion(id: number) {
 export function deleteVersion(id: number) {
   return request<void>(`/api/v1/documents/versions/${id}`, { method: "DELETE" });
 }
+
+export function reparseVersion(id: number) {
+  return request<DocumentVersion>(`/api/v1/documents/versions/${id}/reparse`, { method: "POST" });
+}

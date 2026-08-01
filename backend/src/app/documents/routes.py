@@ -68,4 +68,11 @@ def create_documents_router(provider: Callable[[], AuthService]) -> APIRouter:
         except DocumentError as exc:
             raise error(exc) from exc
 
+    @router.post("/versions/{version_id}/reparse")
+    def reparse(version_id: int, session: str | None = Cookie(default=None)) -> dict[str, object]:
+        try:
+            return service().reparse(session, version_id)
+        except DocumentError as exc:
+            raise error(exc) from exc
+
     return router

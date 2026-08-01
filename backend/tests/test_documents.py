@@ -81,13 +81,24 @@ def test_member_versions_are_isolated_and_immutable() -> None:
         assert second_version.json()["version"] == 2
         assert second_version.json()["content_hash"] != created.json()["content_hash"]
 
+        reparsed = client.post(
+            f"/api/v1/documents/versions/{created.json()['id']}/reparse"
+        )
+        assert reparsed.status_code == 200
+        assert reparsed.json()["version"] == 3
+        assert reparsed.json()["id"] != created.json()["id"]
+        assert reparsed.json()["content_hash"] == created.json()["content_hash"]
+
         listed = client.get("/api/v1/documents/resume/versions")
-        assert [item["version"] for item in listed.json()] == [2, 1]
+        assert [item["version"] for item in listed.json()] == [3, 2, 1]
 
         client.cookies.set("session", second.cookies.get("session"))
         assert client.get("/api/v1/documents/resume/versions").json() == []
         assert client.post(
             f"/api/v1/documents/versions/{created.json()['id']}/confirm"
+        ).status_code == 404
+        assert client.post(
+            f"/api/v1/documents/versions/{created.json()['id']}/reparse"
         ).status_code == 404
         assert (
             client.delete(f"/api/v1/documents/versions/{created.json()['id']}").status_code
@@ -97,4 +108,4 @@ def test_member_versions_are_isolated_and_immutable() -> None:
         client.cookies.set("session", first.cookies.get("session"))
         version_id = second_version.json()["id"]
         assert client.delete(f"/api/v1/documents/versions/{version_id}").status_code == 204
-        assert len(client.get("/api/v1/documents/resume/versions").json()) == 1
+        assert len(client.get("/api/v1/documents/resume/versions").json()) == 2

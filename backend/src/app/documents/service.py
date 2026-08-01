@@ -102,6 +102,35 @@ class DocumentService:
             if snapshot is not None:
                 db.delete(snapshot)
 
+    def reparse(self, token: str | None, version_id: int) -> dict[str, object]:
+        user = self._user(token)
+        with self.auth.sessions() as db:
+            version = db.scalar(
+                select(DocumentVersion).where(
+                    DocumentVersion.id == version_id, DocumentVersion.user_id == user.id
+                )
+            )
+            if version is None:
+                raise DocumentError(404, "找不到文件版本")
+            snapshot = db.get(SourceSnapshot, version.source_snapshot_id)
+            if snapshot is None:
+                raise DocumentError(409, "找不到原始來源快照")
+            kind = snapshot.kind
+            raw_text = snapshot.raw_text
+            source_type = snapshot.source_type
+            filename = snapshot.filename
+            source_uri = snapshot.source_uri
+            confidence = version.confidence
+        return self.create_version(
+            token,
+            kind=kind,
+            raw_text=raw_text,
+            source_type=source_type,
+            filename=filename,
+            source_uri=source_uri,
+            confidence=confidence,
+        )
+
     def list_versions(self, token: str | None, kind: str) -> list[dict[str, object]]:
         user = self._user(token)
         if kind not in (DocumentKind.RESUME, DocumentKind.JOB):

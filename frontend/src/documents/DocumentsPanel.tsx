@@ -5,6 +5,7 @@ import {
   createVersion,
   deleteVersion,
   listVersions,
+  reparseVersion,
   type DocumentKind,
   type DocumentVersion,
 } from "./api";
@@ -72,6 +73,12 @@ export function DocumentsPanel() {
     await refresh();
   }
 
+  async function reparse(id: number) {
+    await reparseVersion(id);
+    setMessage("已建立重新解析的新版本");
+    await refresh();
+  }
+
   return (
     <section className="panel">
       <h2>履歷與職缺資料</h2>
@@ -103,6 +110,7 @@ export function DocumentsPanel() {
           {version.needs_review && <span className="error">需要人工確認</span>}
           <p>{version.parsed_text}</p>
           {!version.confirmed && <button type="button" onClick={() => void confirm(version.id)}>確認此版本</button>}
+          <button type="button" onClick={() => void reparse(version.id)}>重新解析</button>
           <button type="button" className="text-button" onClick={() => void remove(version.id)}>刪除</button>
         </article>
       ))}
