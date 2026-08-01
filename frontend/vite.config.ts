@@ -8,7 +8,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       proxy: {
-        "/api": { target: env.VITE_API_PROXY_TARGET ?? "http://api:8000" },
+                "/api": {
+                    target: env.VITE_API_PROXY_TARGET ?? "http://api:8000",
+                    ws: true,
+                },
       },
     },
     test: {

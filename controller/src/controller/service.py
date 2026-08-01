@@ -25,6 +25,8 @@ Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
 
 class DockerController:
+    expected_services = frozenset({"caddy", "web", "api", "worker", "mysql", "redis"})
+
     def __init__(self, project_dir: str = ".", runner: Runner | None = None) -> None:
         self.project_dir = project_dir
         self._runner = runner or self._run
@@ -33,10 +35,10 @@ class DockerController:
         self._execute(("docker", "compose", "up", "-d", "--wait"))
 
     def stop(self) -> None:
-        self._execute(("docker", "compose", "down"))
+        self._execute(("docker", "compose", "down", "--timeout", "30"))
 
     def status(self) -> list[ComponentStatus]:
-        result = self._execute(("docker", "compose", "ps", "--format", "json"))
+        result = self._execute(("docker", "compose", "ps", "--all", "--format", "json"))
         rows = [line for line in result.stdout.splitlines() if line.strip()]
         statuses: list[ComponentStatus] = []
         for row in rows:
@@ -51,6 +53,11 @@ class DockerController:
                     health=str(payload.get("Health", "")).lower(),
                 )
             )
+        found = {status.name for status in statuses}
+        statuses.extend(
+            ComponentStatus(name=name, state="stopped", health="")
+            for name in sorted(self.expected_services - found)
+        )
         return statuses
 
     def _execute(self, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
