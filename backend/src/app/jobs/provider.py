@@ -1,3 +1,4 @@
+import re
 from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from typing import Protocol
@@ -35,6 +36,7 @@ class _LinkParser(HTMLParser):
         self.source = source
         self.results: list[JobListing] = []
         self._href: str | None = None
+        self._title: str | None = None
         self._text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -42,8 +44,9 @@ class _LinkParser(HTMLParser):
             return
         attributes = dict(attrs)
         href = attributes.get("href")
-        if href and ("/job" in href or "/jobs" in href):
+        if href and re.search(r"/job/[A-Za-z0-9_-]+/?(?:$|[?#])", href):
             self._href = href
+            self._title = attributes.get("title")
             self._text = []
 
     def handle_data(self, data: str) -> None:
@@ -53,7 +56,7 @@ class _LinkParser(HTMLParser):
     def handle_endtag(self, tag: str) -> None:
         if tag != "a" or self._href is None:
             return
-        title = " ".join("".join(self._text).split())
+        title = " ".join((self._title or "".join(self._text)).split())
         url = urljoin(self.base_url, self._href)
         if title and not any(item.url == url for item in self.results):
             self.results.append(
@@ -68,6 +71,7 @@ class _LinkParser(HTMLParser):
                 )
             )
         self._href = None
+        self._title = None
         self._text = []
 
 
@@ -102,6 +106,6 @@ def default_job_search_provider() -> JobSearchProvider:
     return MultiSourceJobProvider(
         [
             TaiwanJobBankProvider("104", "https://www.104.com.tw/jobs/search/?keyword={keyword}"),
-            TaiwanJobBankProvider("1111", "https://www.1111.com.tw/search/job?ks={keyword}"),
+            TaiwanJobBankProvider("1111", "https://api.1111.com.tw/search/job?ks={keyword}&page=1"),
         ]
     )
