@@ -45,6 +45,7 @@ class DocumentService:
         source_type: str,
         filename: str | None = None,
         source_uri: str | None = None,
+        confidence: int = 100,
     ) -> dict[str, object]:
         if kind not in (DocumentKind.RESUME, DocumentKind.JOB):
             raise DocumentError(422, "文件類型不受支援")
@@ -79,12 +80,27 @@ class DocumentService:
                 parsed_text=raw_text,
                 parsed_structure=json.dumps({"text": raw_text}, ensure_ascii=False),
                 content_hash=digest,
-                confidence=100,
+                confidence=confidence,
                 created_at=now,
             )
             db.add(version)
             db.flush()
             return self._serialise(version)
+
+    def delete_version(self, token: str | None, version_id: int) -> None:
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            version = db.scalar(
+                select(DocumentVersion).where(
+                    DocumentVersion.id == version_id, DocumentVersion.user_id == user.id
+                )
+            )
+            if version is None:
+                raise DocumentError(404, "找不到文件版本")
+            snapshot = db.get(SourceSnapshot, version.source_snapshot_id)
+            db.delete(version)
+            if snapshot is not None:
+                db.delete(snapshot)
 
     def list_versions(self, token: str | None, kind: str) -> list[dict[str, object]]:
         user = self._user(token)

@@ -4,13 +4,15 @@ from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
 from app.auth.service import AuthService
+from app.documents.parser import parse_content
 from app.documents.service import DocumentError, DocumentService
 
 
 class DocumentCreateRequest(BaseModel):
     kind: str = Field(pattern="^(resume|job)$")
-    raw_text: str
-    source_type: str = Field(default="text", pattern="^(text|upload|url)$")
+    raw_text: str | None = None
+    content_base64: str | None = None
+    source_type: str = Field(default="text", pattern="^(text|pdf|docx)$")
     filename: str | None = None
     source_uri: str | None = None
 
@@ -29,7 +31,17 @@ def create_documents_router(provider: Callable[[], AuthService]) -> APIRouter:
         payload: DocumentCreateRequest, session: str | None = Cookie(default=None)
     ) -> dict[str, object]:
         try:
-            return service().create_version(session, **payload.model_dump())
+            values = payload.model_dump()
+            text, confidence = parse_content(
+                values.pop("source_type"), values.pop("raw_text"), values.pop("content_base64")
+            )
+            return service().create_version(
+                session,
+                **values,
+                raw_text=text,
+                source_type=payload.source_type,
+                confidence=confidence,
+            )
         except DocumentError as exc:
             raise error(exc) from exc
 
@@ -46,6 +58,13 @@ def create_documents_router(provider: Callable[[], AuthService]) -> APIRouter:
     def confirm(version_id: int, session: str | None = Cookie(default=None)) -> dict[str, object]:
         try:
             return service().confirm(session, version_id)
+        except DocumentError as exc:
+            raise error(exc) from exc
+
+    @router.delete("/versions/{version_id}", status_code=204)
+    def delete(version_id: int, session: str | None = Cookie(default=None)) -> None:
+        try:
+            service().delete_version(session, version_id)
         except DocumentError as exc:
             raise error(exc) from exc
 

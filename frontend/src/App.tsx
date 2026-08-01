@@ -5,6 +5,7 @@ import { AuthPanel } from "./auth/AuthPanel";
 import type { Account } from "./auth/api";
 import { fetchSystemHealth } from "./health/api";
 import type { SystemHealth } from "./health/types";
+import { DocumentsPanel } from "./documents/DocumentsPanel";
 import "./styles.css";
 
 const labels = {
@@ -62,10 +63,13 @@ export default function App() {
         <AdminPanel onSessionRevoked={() => setAccount(null)} />
       )}
       {account?.role === "member" && (
-        <section className="panel">
-          <h2>歡迎回來</h2>
-          <p>{account.email}</p>
-        </section>
+        <>
+          <section className="panel">
+            <h2>歡迎回來</h2>
+            <p>{account.email}</p>
+          </section>
+          <DocumentsPanel />
+        </>
       )}
     </main>
   );

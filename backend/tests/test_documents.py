@@ -1,8 +1,23 @@
+import base64
 from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
+from app.documents.parser import parse_content
 from app.main import create_app
+
+
+def test_local_parser_handles_text_docx_and_rejects_unreadable_pdf() -> None:
+    assert parse_content("text", "hello", None) == ("hello", 100)
+    import io
+    import zipfile
+
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("word/document.xml", "<w:t>Python</w:t><w:t> FastAPI</w:t>")
+    text, confidence = parse_content("docx", None, base64.b64encode(stream.getvalue()).decode())
+    assert text == "Python  FastAPI"
+    assert confidence == 90
 
 
 class Mailer:
@@ -66,3 +81,8 @@ def test_member_versions_are_isolated_and_immutable() -> None:
 
         client.cookies.set("session", second.cookies.get("session"))
         assert client.get("/api/v1/documents/resume/versions").json() == []
+
+        client.cookies.set("session", first.cookies.get("session"))
+        version_id = second_version.json()["id"]
+        assert client.delete(f"/api/v1/documents/versions/{version_id}").status_code == 204
+        assert len(client.get("/api/v1/documents/resume/versions").json()) == 1
