@@ -19,3 +19,15 @@ export async function searchJobs(keyword: string): Promise<JobListing[]> {
   if (!response.ok) throw new Error(body.detail ?? "職缺搜尋失敗");
   return body.results ?? [];
 }
+
+export async function importJob(job: Pick<JobListing, "title" | "url"> & { content: string }): Promise<JobListing> {
+  const response = await fetch("/api/v1/jobs/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(job),
+  });
+  const body = (await response.json()) as JobListing & { detail?: string };
+  if (!response.ok) throw new Error(body.detail ?? "職缺匯入失敗");
+  return body;
+}

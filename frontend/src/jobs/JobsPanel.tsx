@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { searchJobs, type JobListing } from "./api";
+import { importJob, searchJobs, type JobListing } from "./api";
 
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
@@ -8,6 +8,9 @@ export function JobsPanel() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [pastedTitle, setPastedTitle] = useState("");
+  const [pastedUrl, setPastedUrl] = useState("");
+  const [pastedContent, setPastedContent] = useState("");
 
   async function submit() {
     setBusy(true);
@@ -17,6 +20,23 @@ export function JobsPanel() {
       setSelected(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "職缺搜尋失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importPasted() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const imported = await importJob({ title: pastedTitle, url: pastedUrl, content: pastedContent });
+      setResults((current) => [imported, ...current]);
+      setSelected(imported.external_id);
+      setPastedTitle("");
+      setPastedUrl("");
+      setPastedContent("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "職缺匯入失敗");
     } finally {
       setBusy(false);
     }
@@ -37,6 +57,15 @@ export function JobsPanel() {
         {busy ? "搜尋中…" : "搜尋職缺"}
       </button>
       {message && <p className="notice">{message}</p>}
+      <details>
+        <summary>貼上職缺內容</summary>
+        <label>職缺標題<input value={pastedTitle} onChange={(event) => setPastedTitle(event.target.value)} /></label>
+        <label>原始連結<input value={pastedUrl} onChange={(event) => setPastedUrl(event.target.value)} /></label>
+        <label>職缺內容<textarea value={pastedContent} onChange={(event) => setPastedContent(event.target.value)} rows={5} /></label>
+        <button type="button" disabled={busy || !pastedTitle.trim() || !pastedUrl.trim() || !pastedContent.trim()} onClick={() => void importPasted()}>
+          匯入職缺
+        </button>
+      </details>
       {results.map((job) => (
         <article className="document-version" key={`${job.source}:${job.external_id}`}>
           <strong>{job.title}</strong>

@@ -3,7 +3,7 @@ from collections.abc import Callable
 from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
-from app.auth.service import AuthService
+from app.auth.service import AuthError, AuthService
 
 from .provider import JobSearchProvider
 from .service import JobSearchError, JobSearchService
@@ -11,6 +11,12 @@ from .service import JobSearchError, JobSearchService
 
 class JobSearchRequest(BaseModel):
     keyword: str = Field(min_length=1, max_length=200)
+
+
+class JobImportRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=300)
+    url: str = Field(min_length=1, max_length=2048)
+    content: str = Field(min_length=1, max_length=100_000)
 
 
 def create_jobs_router(
@@ -32,6 +38,24 @@ def create_jobs_router(
         return {
             "keyword": payload.keyword.strip(),
             "results": [item.serialise() for item in results],
+        }
+
+    @router.post("/import")
+    def import_job(
+        payload: JobImportRequest, session: str | None = Cookie(default=None)
+    ) -> dict[str, str]:
+        try:
+            auth_provider().authenticate(session)
+        except AuthError as error:
+            raise HTTPException(401, detail="請先登入") from error
+        return {
+            "source": "pasted",
+            "external_id": payload.url,
+            "title": payload.title.strip(),
+            "company": "",
+            "location": "",
+            "summary": payload.content.strip(),
+            "url": payload.url,
         }
 
     return router
