@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
+      allowedHosts: ["ai-interview.local"],
       proxy: {
                 "/api": {
                     target: env.VITE_API_PROXY_TARGET ?? "http://api:8000",
