@@ -12,13 +12,13 @@ if (-not (Test-Path $outputDirectory)) {
 
 $containerId = docker compose ps -q caddy
 if (-not $containerId) {
-    throw "Caddy 尚未啟動，請先執行 docker compose up -d。"
+    throw "Caddy is not running. Start it with: docker compose up -d"
 }
 
 docker compose cp "caddy:/data/caddy/pki/authorities/local/root.crt" $outputFile
 if ($LASTEXITCODE -ne 0) {
-    throw "無法從 Caddy 取得根憑證；請確認 caddy-data volume 已建立。"
+    throw "Could not export the Caddy root certificate."
 }
 
-Write-Output "根憑證已匯出至 $outputFile"
-Write-Output "請依作業系統信任流程手動安裝；此工具不會自動修改憑證信任。"
+Write-Output "Root certificate exported to $outputFile"
+Write-Output "Install it manually in the operating system trust store."
