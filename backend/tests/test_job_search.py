@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from app.auth.service import Mailer
-from app.jobs.provider import JobListing, TaiwanJobBankProvider
+from app.jobs.provider import JobListing, MultiSourceJobProvider, TaiwanJobBankProvider
 from app.main import create_app
 
 
@@ -55,6 +55,17 @@ def test_provider_parses_job_links_without_exposing_source_html() -> None:
     assert results[0].source == "104"
     assert results[0].title == "Python 後端工程師"
     assert results[0].url == "https://www.104.com.tw/job/abc123"
+
+
+def test_one_unavailable_source_does_not_hide_other_results() -> None:
+    class BrokenProvider:
+        def search(self, keyword: str) -> list[JobListing]:
+            raise RuntimeError("blocked")
+
+    results = MultiSourceJobProvider([BrokenProvider(), FakeJobProvider()]).search("Python")
+
+    assert len(results) == 1
+    assert results[0].source == "104"
 
 
 def test_member_can_search_jobs_by_keyword() -> None:

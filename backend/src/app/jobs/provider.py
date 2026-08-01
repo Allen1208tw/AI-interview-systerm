@@ -98,7 +98,11 @@ class MultiSourceJobProvider:
     def search(self, keyword: str) -> list[JobListing]:
         results: list[JobListing] = []
         for provider in self.providers:
-            results.extend(provider.search(keyword))
+            try:
+                results.extend(provider.search(keyword))
+            except Exception:
+                # One blocked or unavailable source must not hide results from others.
+                continue
         return results
 
 
