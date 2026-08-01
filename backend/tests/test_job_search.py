@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from app.auth.service import Mailer
-from app.jobs.provider import JobListing
+from app.jobs.provider import JobListing, TaiwanJobBankProvider
 from app.main import create_app
 
 
@@ -25,6 +25,36 @@ class FakeJobProvider:
                 url="https://example.com/jobs/104-abc",
             )
         ]
+
+
+class FakeResponse:
+    def __init__(self, html: str) -> None:
+        self.html = html
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        pass
+
+    def read(self) -> bytes:
+        return self.html.encode()
+
+
+def test_provider_parses_job_links_without_exposing_source_html() -> None:
+    provider = TaiwanJobBankProvider(
+        "104",
+        "https://www.104.com.tw/jobs/search/?keyword={keyword}",
+        fetcher=lambda request, timeout: FakeResponse(
+            '<a href="/job/abc123">Python 後端工程師</a>'
+        ),
+    )
+
+    results = provider.search("Python 後端")
+
+    assert results[0].source == "104"
+    assert results[0].title == "Python 後端工程師"
+    assert results[0].url == "https://www.104.com.tw/job/abc123"
 
 
 def test_member_can_search_jobs_by_keyword() -> None:

@@ -6,6 +6,7 @@ import type { Account } from "./auth/api";
 import { fetchSystemHealth } from "./health/api";
 import type { SystemHealth } from "./health/types";
 import { DocumentsPanel } from "./documents/DocumentsPanel";
+import { JobsPanel } from "./jobs/JobsPanel";
 import "./styles.css";
 
 const labels = {
@@ -69,6 +70,7 @@ export default function App() {
             <p>{account.email}</p>
           </section>
           <DocumentsPanel />
+          <JobsPanel />
         </>
       )}
     </main>
