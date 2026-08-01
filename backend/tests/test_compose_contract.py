@@ -3,12 +3,12 @@ from pathlib import Path
 import yaml
 
 
-def test_compose_has_required_services_and_local_bindings() -> None:
+def test_compose_has_goal_one_services_behind_the_security_entrypoint() -> None:
     path = Path(__file__).parents[2] / "compose.yaml"
     compose = yaml.safe_load(path.read_text(encoding="utf-8"))
-    assert set(compose["services"]) == {"web", "api", "worker", "mysql", "redis"}
-    assert compose["services"]["web"]["ports"] == ["127.0.0.1:5173:5173"]
-    assert compose["services"]["api"]["ports"] == ["127.0.0.1:8000:8000"]
+    assert {"web", "api", "worker", "mysql", "redis"} <= set(compose["services"])
+    assert "ports" not in compose["services"]["web"]
+    assert "ports" not in compose["services"]["api"]
     assert "ports" not in compose["services"]["mysql"]
     assert "ports" not in compose["services"]["redis"]
     api_health_command = compose["services"]["api"]["healthcheck"]["test"][-1]

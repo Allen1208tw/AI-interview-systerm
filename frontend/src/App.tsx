@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 
+import { AdminPanel } from "./admin/AdminPanel";
+import { AuthPanel } from "./auth/AuthPanel";
+import type { Account } from "./auth/api";
 import { fetchSystemHealth } from "./health/api";
 import type { SystemHealth } from "./health/types";
 import "./styles.css";
@@ -14,6 +17,7 @@ const labels = {
 export default function App() {
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [failed, setFailed] = useState(false);
+  const [account, setAccount] = useState<Account | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -25,8 +29,13 @@ export default function App() {
     return () => controller.abort();
   }, []);
 
+  async function logout() {
+    await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" });
+    setAccount(null);
+  }
+
   return (
-    <main>
+    <main className="app-shell">
       <h1>AI 履歷分析與模擬面試系統</h1>
       {failed && <p className="summary error">無法連線到伺服器</p>}
       {!failed && !health && <p className="summary">正在檢查系統狀態</p>}
@@ -42,6 +51,22 @@ export default function App() {
           </li>
         ))}
       </ul>
+      {account === null && <AuthPanel onAuthenticated={setAccount} />}
+      {account !== null && (
+        <div className="session-bar">
+          <span>{account.email}</span>
+          <button type="button" onClick={() => void logout()}>登出</button>
+        </div>
+      )}
+      {account?.role === "owner" && (
+        <AdminPanel onSessionRevoked={() => setAccount(null)} />
+      )}
+      {account?.role === "member" && (
+        <section className="panel">
+          <h2>歡迎回來</h2>
+          <p>{account.email}</p>
+        </section>
+      )}
     </main>
   );
 }

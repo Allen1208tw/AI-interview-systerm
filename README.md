@@ -1,15 +1,15 @@
 # AI 履歷分析與模擬面試系統
 
-目前完成 Goal 1「可啟動的開發基座」：以 Docker Compose 啟動 React、FastAPI、MySQL、Redis 與背景 worker，首頁顯示各服務的即時健康狀態。
+目前完成 Goal 1～3：Docker Compose 基座、Caddy 私有 CA 的區域網路 HTTPS 入口，以及電子郵件會員、可撤銷工作階段、SMTP 與唯一擁有者權限邊界。
 
-> Goal 1 的 web 與 API 只綁定 `127.0.0.1`，尚未加入 Caddy、HTTPS、WSS 或私有 CA，不能供區域網路其他裝置使用。區域網路安全入口屬於 Goal 2。
+Goal 2 的操作方式見 `docs/goal-2-security.md`；Goal 3 的首次擁有者、秘密產生、SMTP 與帳號規則見 `docs/goal-3-membership.md`。
 
 ## 必要條件
 
 - Windows 10／11 或 Windows Server。
 - 已啟動且可使用 Linux 容器的 Docker Desktop。
 - 本機開發與完整驗證另需 Python 3.12、Node.js LTS 與 npm。
-- 連接埠 `5173` 與 `8000` 未被其他程式占用。
+- 連接埠 `443` 未被其他程式占用。
 
 ## 建立本機環境設定
 
@@ -23,6 +23,8 @@ Copy-Item .env.example .env
 
 - `MYSQL_PASSWORD`
 - `MYSQL_ROOT_PASSWORD`
+
+並依 `docs/goal-3-membership.md` 設定帳號雜湊 pepper、設定加密金鑰及初始擁有者帳號。
 
 `DATABASE_URL` 內 `ai_interview:` 後方的密碼必須與 `MYSQL_PASSWORD` 完全相同。例如：
 
@@ -42,11 +44,11 @@ DATABASE_URL=mysql+pymysql://ai_interview:<應用程式密碼>@mysql:3306/ai_int
 docker compose up --build --wait
 ```
 
-啟動後可從同一台主機開啟：
+啟動並完成 Goal 2 的根憑證信任後，可開啟：
 
-- 首頁：<http://127.0.0.1:5173>
-- 完整健康狀態：<http://127.0.0.1:8000/api/v1/health>
-- API 存活狀態：<http://127.0.0.1:8000/api/v1/health/live>
+- 首頁：`https://<APP_ADDRESS>/`
+- 完整健康狀態：`https://<APP_ADDRESS>/api/v1/health`
+- API 存活狀態：`https://<APP_ADDRESS>/api/v1/health/live`
 
 完整健康狀態中的 `database`、`redis` 與 `worker` 都應顯示 `ok`。存活端點不依賴資料庫或 Redis，可用來判斷 API 程序本身是否仍在執行。
 
@@ -64,6 +66,7 @@ docker compose down
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/verify-goal-1.ps1
+powershell -ExecutionPolicy Bypass -File scripts/verify-goal-3.ps1
 ```
 
 腳本依序執行後端測試、Ruff、mypy、前端測試、ESLint、前端建置與 Compose 設定驗證。成功時最後輸出 `Goal 1 驗證通過`。腳本不會建立或修改 `.env`，也不會啟動長駐服務。

@@ -11,16 +11,108 @@ body {
   min-height: 100vh;
   margin: 0;
   display: grid;
-  place-items: center;
+  place-items: start center;
+  padding: 2rem 0;
 }
 
-main {
-  width: min(34rem, calc(100vw - 3rem));
+.app-shell {
+  width: min(58rem, calc(100vw - 3rem));
   padding: 2.5rem;
   border: 1px solid #d9e1ec;
   border-radius: 1rem;
   background: #ffffff;
   box-shadow: 0 1rem 3rem rgb(23 32 51 / 10%);
+}
+
+.panel {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.75rem;
+  background: #f9fbfe;
+}
+
+form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 650;
+}
+
+input {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #aebbd0;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+button {
+  width: fit-content;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  color: white;
+  background: #175cd3;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+.danger-button {
+  background: #b42318;
+}
+
+.auth-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.text-button {
+  padding: 0;
+  color: #175cd3;
+  background: transparent;
+}
+
+.notice,
+.privacy-note {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #eef4ff;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.checkbox {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+@media (max-width: 40rem) {
+  .member-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 h1 {

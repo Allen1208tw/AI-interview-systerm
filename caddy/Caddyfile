@@ -4,5 +4,8 @@
 
 {$APP_ADDRESS}:443 {
     tls internal
-    reverse_proxy web:5173
+    reverse_proxy web:5173 {
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+    }
 }
