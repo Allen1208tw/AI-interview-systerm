@@ -9,7 +9,7 @@ Goal 3 提供電子郵件註冊、六位數驗證碼、登入、忘記／變更�
 - `AUTH_SECRET_PEPPER`：用密碼產生器建立的長隨機字串，用於驗證碼及工作階段雜湊。
 - `SETTINGS_ENCRYPTION_KEY`：Fernet 金鑰。可執行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` 產生。
 - `BOOTSTRAP_OWNER_EMAIL`：唯一擁有者的電子郵件。
-- `BOOTSTRAP_OWNER_PASSWORD`：至少 12 個字元的初始強密碼。
+- `BOOTSTRAP_OWNER_PASSWORD`：至少 8 個字元的初始強密碼。
 
 第一次以擁有者帳號登入後，在「系統管理／電子郵件服務」輸入一般 SMTP 服務資料與目前的擁有者密碼。系統必須成功寄出測試信才會開放新會員註冊。SMTP 密碼只會顯示為「已設定」，不會從 API 或頁面讀回完整內容。
 

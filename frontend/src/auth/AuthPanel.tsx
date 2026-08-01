@@ -90,7 +90,7 @@ export function AuthPanel({ onAuthenticated }: { onAuthenticated: (user: Account
             <input
               type="password"
               autoComplete={mode === "login" ? "current-password" : "new-password"}
-              minLength={12}
+              minLength={8}
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}

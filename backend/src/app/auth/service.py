@@ -132,8 +132,8 @@ class AuthService:
         email = email.strip().lower()
         if not self.smtp_ready:
             raise AuthError(503, "新會員註冊目前暫停，請聯絡系統擁有者")
-        if len(password) < 12:
-            raise AuthError(422, "密碼至少需要 12 個字元")
+        if len(password) < 8:
+            raise AuthError(422, "密碼至少需要 8 個字元")
         code = self.verification_code()
         now = self.now()
         with self.sessions() as db:
@@ -347,8 +347,8 @@ class AuthService:
 
     def reset_password(self, email: str, code: str, new_password: str) -> None:
         email = email.strip().lower()
-        if len(new_password) < 12:
-            raise AuthError(422, "密碼至少需要 12 個字元")
+        if len(new_password) < 8:
+            raise AuthError(422, "密碼至少需要 8 個字元")
         error: AuthError | None = None
         now = self.now()
         with self.sessions() as db:
@@ -384,8 +384,8 @@ class AuthService:
         self, token: str | None, current_password: str, new_password: str
     ) -> None:
         user = self.authenticate(token)
-        if len(new_password) < 12:
-            raise AuthError(422, "密碼至少需要 12 個字元")
+        if len(new_password) < 8:
+            raise AuthError(422, "密碼至少需要 8 個字元")
         if not verify_password(current_password, user.password_hash):
             raise AuthError(403, "目前密碼不正確")
         with self.sessions.begin() as db:

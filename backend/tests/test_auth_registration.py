@@ -27,6 +27,42 @@ class MutableClock:
         self.value += timedelta(**kwargs)
 
 
+def test_password_requires_at_least_eight_characters() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=RecordingMailer(),
+        now=lambda: datetime(2026, 8, 1, 12, 0, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        bootstrap_owner=("owner@example.com", "Owner-password-123"),
+        smtp_ready=True,
+    )
+
+    with TestClient(app) as client:
+        too_short = client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "short@example.com", "password": "1234567"},
+        )
+        assert too_short.status_code == 422
+
+        accepted = client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "eight@example.com", "password": "12345678"},
+        )
+        assert accepted.status_code == 202
+
+        verified = client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "eight@example.com", "code": "482913"},
+        )
+        assert verified.status_code == 200
+
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "eight@example.com", "password": "12345678"},
+        )
+        assert login.status_code == 200
+
+
 def test_user_can_verify_email_and_sign_in() -> None:
     mailer = RecordingMailer()
     database_url = "sqlite+pysqlite:///:memory:"
