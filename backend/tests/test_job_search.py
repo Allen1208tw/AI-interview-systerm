@@ -138,3 +138,81 @@ def test_empty_keyword_is_rejected() -> None:
         client.cookies.set("session", login.cookies.get("session"))
         response = client.post("/api/v1/jobs/search", json={"keyword": " "})
     assert response.status_code == 422
+
+
+def test_member_can_import_pasted_job_content() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "member@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        response = client.post(
+            "/api/v1/jobs/import",
+            json={
+                "title": "Python 後端工程師",
+                "url": "https://www.104.com.tw/job/example",
+                "content": "熟悉 Python、FastAPI 與 Docker，負責後端 API 開發。",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["source"] == "pasted"
+    assert response.json()["title"] == "Python 後端工程師"
+
+
+def test_member_can_select_job_for_later_analysis() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "member@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        response = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "104",
+                "external_id": "104-abc",
+                "title": "Python 工程師",
+                "company": "示範科技",
+                "location": "台北市",
+                "summary": "負責 API 開發",
+                "url": "https://example.com/jobs/104-abc",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == 1
+    assert response.json()["title"] == "Python 工程師"
