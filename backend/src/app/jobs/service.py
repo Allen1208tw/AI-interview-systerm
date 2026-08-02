@@ -94,12 +94,14 @@ class JobSearchService:
             )
             if job is None or resume is None:
                 raise JobSearchError(404, "找不到選定職缺或履歷版本")
-            required = _terms(job.summary)
+            required = _skill_terms(job.summary)
             if not required:
-                required = _terms(
+                required = _skill_terms(
                     " ".join([job.title, job.company, job.location, job.experience, job.salary])
                 )
-            available = _terms(resume.parsed_text)
+            if not required:
+                required = _terms(job.summary or job.title)
+            available = _skill_terms(resume.parsed_text) or _terms(resume.parsed_text)
             matched = sorted(required & available)
             missing = sorted(required - available)
             score = round(len(matched) * 100 / len(required)) if required else 0
@@ -129,3 +131,14 @@ def _terms(text: str) -> set[str]:
         token.lower()
         for token in re.findall(r"[A-Za-z0-9+#.-]{2,}|[\u4e00-\u9fff]{2,}", text)
     }
+
+
+def _skill_terms(text: str) -> set[str]:
+    catalog = (
+        "python", "java", "javascript", "typescript", "react", "vue", "angular", "fastapi",
+        "django", "flask", "node.js", "docker", "kubernetes", "sql", "mysql", "postgresql",
+        "redis", "git", "aws", "azure", "gcp", "linux", "excel", "power bi", "tensorflow",
+        "pytorch", "機器學習", "資料分析",
+    )
+    lowered = text.lower()
+    return {skill for skill in catalog if skill in lowered}

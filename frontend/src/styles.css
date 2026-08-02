@@ -199,6 +199,25 @@ button:disabled {
   line-height: 1.6;
 }
 
+.skill-summary {
+  margin: 0.75rem 0;
+}
+
+.skill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.skill-list span {
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  color: #0f3f91;
+  background: #eef4ff;
+  font-size: 0.9rem;
+}
+
 .analysis-panel {
   margin-top: 1.5rem;
   padding-top: 1rem;

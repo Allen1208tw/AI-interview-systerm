@@ -85,8 +85,8 @@ def test_member_versions_are_isolated_and_immutable() -> None:
             f"/api/v1/documents/versions/{created.json()['id']}/reparse"
         )
         assert reparsed.status_code == 200
-        assert reparsed.json()["version"] == 3
-        assert reparsed.json()["id"] != created.json()["id"]
+        assert reparsed.json()["version"] == 1
+        assert reparsed.json()["id"] == created.json()["id"]
         assert reparsed.json()["content_hash"] == created.json()["content_hash"]
 
         listed = client.get("/api/v1/documents/resume/versions")

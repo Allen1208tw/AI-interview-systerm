@@ -115,21 +115,22 @@ class DocumentService:
             snapshot = db.get(SourceSnapshot, version.source_snapshot_id)
             if snapshot is None:
                 raise DocumentError(409, "找不到原始來源快照")
-            kind = snapshot.kind
             raw_text = snapshot.raw_text
-            source_type = snapshot.source_type
-            filename = snapshot.filename
-            source_uri = snapshot.source_uri
             confidence = version.confidence
-        return self.create_version(
-            token,
-            kind=kind,
-            raw_text=raw_text,
-            source_type=source_type,
-            filename=filename,
-            source_uri=source_uri,
-            confidence=confidence,
-        )
+        # Re-parse in place. A retry must not create an endless chain of versions.
+        with self.auth.sessions.begin() as db:
+            version = db.scalar(
+                select(DocumentVersion).where(
+                    DocumentVersion.id == version_id, DocumentVersion.user_id == user.id
+                )
+            )
+            if version is None:
+                raise DocumentError(404, "找不到文件版本")
+            version.parsed_text = raw_text
+            version.parsed_structure = json.dumps(_document_structure(raw_text), ensure_ascii=False)
+            version.content_hash = _hash(raw_text)
+            version.confidence = confidence
+            return self._serialise(version)
 
     def list_versions(self, token: str | None, kind: str) -> list[dict[str, object]]:
         user = self._user(token)
@@ -158,14 +159,32 @@ class DocumentService:
 
     @staticmethod
     def _serialise(version: DocumentVersion) -> dict[str, object]:
+        try:
+            structure = json.loads(version.parsed_structure)
+        except json.JSONDecodeError:
+            structure = {"text": version.parsed_text, "skills": []}
         return {
             "id": version.id,
             "kind": version.kind,
             "version": version.version,
             "content_hash": version.content_hash,
             "parsed_text": version.parsed_text,
+            "parsed_structure": structure,
             "confidence": version.confidence,
             "needs_review": version.confidence < 100,
             "confirmed": version.confirmed_at is not None,
             "created_at": version.created_at.isoformat(),
         }
+
+
+def _document_structure(text: str) -> dict[str, object]:
+    skill_catalog = (
+        "Python", "Java", "JavaScript", "TypeScript", "React", "Vue", "Angular",
+        "FastAPI", "Django", "Flask", "Node.js", "Docker", "Kubernetes", "SQL",
+        "MySQL", "PostgreSQL", "Redis", "Git", "AWS", "Azure", "GCP", "Linux",
+        "Excel", "Power BI", "TensorFlow", "PyTorch", "機器學習", "資料分析",
+    )
+    lowered = text.lower()
+    skills = [skill for skill in skill_catalog if skill.lower() in lowered]
+    sections = [line.strip() for line in text.splitlines() if line.strip()]
+    return {"skills": skills, "sections": sections}

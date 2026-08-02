@@ -120,6 +120,14 @@ export function DocumentsPanel() {
           <strong>第 {version.version} 版</strong>
           {version.needs_review && <span className="error">需要人工確認</span>}
           {kind === "resume" && <h3>履歷預覽</h3>}
+          {kind === "resume" && (version.parsed_structure?.skills?.length ?? 0) > 0 && (
+            <div className="skill-summary">
+              <strong>關鍵技能</strong>
+              <div className="skill-list">
+                {version.parsed_structure?.skills?.map((skill) => <span key={skill}>{skill}</span>)}
+              </div>
+            </div>
+          )}
           <details open={kind === "resume"}>
             <summary>查看解析後內容</summary>
             <pre className="document-preview">{version.parsed_text}</pre>

@@ -6,6 +6,7 @@ export type DocumentVersion = {
   version: number;
   content_hash: string;
   parsed_text: string;
+  parsed_structure?: { skills?: string[]; sections?: string[] };
   confidence: number;
   needs_review: boolean;
   confirmed: boolean;
