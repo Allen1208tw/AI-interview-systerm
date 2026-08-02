@@ -22,7 +22,7 @@ class JobSearchService:
         self.auth = auth
         self.provider = provider
 
-    def search(self, token: str | None, keyword: str) -> list[JobListing]:
+    def search(self, token: str | None, keyword: str, location: str = "") -> list[JobListing]:
         try:
             self.auth.authenticate(token)
         except AuthError as error:
@@ -31,7 +31,14 @@ class JobSearchService:
         if not cleaned:
             raise JobSearchError(422, "請輸入職缺關鍵字")
         try:
-            return self.provider.search(cleaned)
+            results = self.provider.search(cleaned)
+            if location:
+                return [
+                    item
+                    for item in results
+                    if location in f"{item.location} {item.company} {item.summary}"
+                ]
+            return results
         except Exception as error:
             raise JobSearchError(503, "職缺來源暫時無法使用") from error
 

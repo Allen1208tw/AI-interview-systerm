@@ -11,12 +11,12 @@ export type JobListing = {
   url: string;
 };
 
-export async function searchJobs(keyword: string): Promise<JobListing[]> {
+export async function searchJobs(keyword: string, location: string): Promise<JobListing[]> {
   const response = await fetch("/api/v1/jobs/search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ keyword }),
+    body: JSON.stringify({ keyword, location }),
   });
   const body = (await response.json()) as { detail?: string; results?: JobListing[] };
   if (!response.ok) throw new Error(body.detail ?? "職缺搜尋失敗");

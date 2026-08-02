@@ -101,6 +101,7 @@ def test_member_can_search_jobs_by_keyword() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "keyword": "Python",
+        "location": "",
         "results": [
             {
                 "source": "104",
@@ -142,6 +143,43 @@ def test_empty_keyword_is_rejected() -> None:
         client.cookies.set("session", login.cookies.get("session"))
         response = client.post("/api/v1/jobs/search", json={"keyword": " "})
     assert response.status_code == 422
+
+
+def test_search_filters_results_by_selected_city() -> None:
+    class CityProvider:
+        def search(self, keyword: str) -> list[JobListing]:
+            return [
+                JobListing("104", "taipei", keyword, "甲公司", "台北市", "", "", "", ""),
+                JobListing("104", "tainan", keyword, "乙公司", "台南市", "", "", "", ""),
+            ]
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=CityProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "member@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        response = client.post(
+            "/api/v1/jobs/search", json={"keyword": "工程師", "location": "台北市"}
+        )
+    assert response.status_code == 200
+    assert [item["location"] for item in response.json()["results"]] == ["台北市"]
 
 
 def test_member_can_import_pasted_job_content() -> None:
