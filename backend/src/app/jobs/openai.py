@@ -54,6 +54,11 @@ class OpenAIResumeAnalyzer:
         return _normalise(result)
 
 
+def unavailable_analyzer(resume: str, job: str) -> dict[str, object]:
+    del resume, job
+    raise OpenAIAnalysisError("尚未設定 OPENAI_API_KEY，無法進行 AI 匹配分析")
+
+
 def _output_text(payload: Mapping[str, object]) -> str:
     if isinstance(payload.get("output_text"), str):
         return cast(str, payload["output_text"])

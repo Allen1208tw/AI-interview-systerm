@@ -12,7 +12,7 @@ from app.documents.routes import create_documents_router
 from app.health.probes import get_health_service
 from app.health.routes import create_health_router
 from app.health.service import HealthService
-from app.jobs.openai import OpenAIResumeAnalyzer
+from app.jobs.openai import OpenAIResumeAnalyzer, unavailable_analyzer
 from app.jobs.provider import JobSearchProvider, default_job_search_provider
 from app.jobs.routes import create_jobs_router
 from app.settings import get_settings
@@ -107,4 +107,4 @@ def create_app(
     return app
 
 
-app = create_app(job_analyzer=OpenAIResumeAnalyzer.from_env())
+app = create_app(job_analyzer=OpenAIResumeAnalyzer.from_env() or unavailable_analyzer)
