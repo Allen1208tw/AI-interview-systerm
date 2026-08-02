@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { importJob, searchJobs, type JobListing } from "./api";
+import { importJob, searchJobs, selectJob, type JobListing } from "./api";
 
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
@@ -31,12 +31,26 @@ export function JobsPanel() {
     try {
       const imported = await importJob({ title: pastedTitle, url: pastedUrl, content: pastedContent });
       setResults((current) => [imported, ...current]);
+      await selectJob(imported);
       setSelected(imported.external_id);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "職缺匯入失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseJob(job: JobListing) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await selectJob(job);
+      setSelected(job.external_id);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "職缺選定失敗");
     } finally {
       setBusy(false);
     }
@@ -72,7 +86,7 @@ export function JobsPanel() {
           <span>{job.source}</span>
           <p>{[job.company, job.location, job.summary].filter(Boolean).join("｜")}</p>
           <a href={job.url} target="_blank" rel="noreferrer">查看原始職缺</a>
-          <button type="button" onClick={() => setSelected(job.external_id)}>
+          <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>
             {selected === job.external_id ? "已選定" : "選定職缺"}
           </button>
           <button type="button" disabled={selected !== job.external_id}>

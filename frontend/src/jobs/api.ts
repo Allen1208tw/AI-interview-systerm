@@ -31,3 +31,15 @@ export async function importJob(job: Pick<JobListing, "title" | "url"> & { conte
   if (!response.ok) throw new Error(body.detail ?? "職缺匯入失敗");
   return body;
 }
+
+export async function selectJob(job: JobListing): Promise<JobListing> {
+  const response = await fetch("/api/v1/jobs/select", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(job),
+  });
+  const body = (await response.json()) as JobListing & { detail?: string };
+  if (!response.ok) throw new Error(body.detail ?? "職缺選定失敗");
+  return body;
+}

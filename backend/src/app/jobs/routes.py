@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.auth.service import AuthError, AuthService
 
-from .provider import JobSearchProvider
+from .provider import JobListing, JobSearchProvider
 from .service import JobSearchError, JobSearchService
 
 
@@ -17,6 +17,16 @@ class JobImportRequest(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     url: str = Field(min_length=1, max_length=2048)
     content: str = Field(min_length=1, max_length=100_000)
+
+
+class JobSelectRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=32)
+    external_id: str = Field(min_length=1, max_length=255)
+    title: str = Field(min_length=1, max_length=300)
+    company: str = ""
+    location: str = ""
+    summary: str = ""
+    url: str = Field(min_length=1, max_length=2048)
 
 
 def create_jobs_router(
@@ -57,5 +67,16 @@ def create_jobs_router(
             "summary": payload.content.strip(),
             "url": payload.url,
         }
+
+    @router.post("/select")
+    def select(
+        payload: JobSelectRequest, session: str | None = Cookie(default=None)
+    ) -> dict[str, object]:
+        try:
+            return JobSearchService(auth_provider(), job_provider).select(
+                session, JobListing(**payload.model_dump())
+            )
+        except JobSearchError as error:
+            raise HTTPException(error.status_code, detail=error.detail) from error
 
     return router
