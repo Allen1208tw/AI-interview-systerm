@@ -230,6 +230,25 @@ button:disabled {
   color: #087443;
 }
 
+.analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.analysis-table th,
+.analysis-table td {
+  padding: 0.75rem;
+  border: 1px solid #d9e1ec;
+  text-align: left;
+  vertical-align: top;
+}
+
+.analysis-table th {
+  width: 10rem;
+  background: #f4f7fb;
+}
+
 @media (max-width: 40rem) {
   .member-row {
     grid-template-columns: 1fr;

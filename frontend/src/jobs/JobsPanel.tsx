@@ -197,11 +197,11 @@ export function JobsPanel() {
       )}
       {analysis !== null && (
         <section className="analysis-panel" aria-label="履歷匹配度分析">
-          <h3>履歷匹配度分析</h3>
-          <p className="analysis-score">匹配度：{analysis.score}%</p>
-          <table>
-            <thead><tr><th>分析項目</th><th>詳細說明</th></tr></thead>
+          <h3>履歷匹配分析結果</h3>
+          <table className="analysis-table">
+            <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
             <tbody>
+              <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
               <tr><th>符合條件</th><td>{analysis.matched_terms.join("、") || "目前沒有偵測到明確符合項目"}</td></tr>
               <tr><th>待補強條件</th><td>{analysis.missing_terms.join("、") || "目前沒有偵測到待補強項目"}</td></tr>
               <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
