@@ -62,6 +62,9 @@ class JobSearchService:
         except AuthError as error:
             raise JobSearchError(error.status_code, error.detail) from error
         now = self.auth.now()
+        enrich = getattr(self.provider, "enrich", None)
+        if enrich is not None and not listing.summary.strip():
+            listing = enrich(listing)
         with self.auth.sessions.begin() as db:
             selected = SelectedJob(
                 user_id=user.id,

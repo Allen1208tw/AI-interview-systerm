@@ -82,6 +82,27 @@ def test_provider_collects_multiple_search_pages() -> None:
     ]
 
 
+def test_select_enriches_listing_with_job_detail_before_analysis() -> None:
+    def fetcher(request, timeout):
+        return FakeResponse(
+            "<html><script>ignore()</script><main>職缺描述 Python FastAPI；要求 "
+            "Kubernetes 三年以上經驗</main></html>"
+        )
+
+    provider = TaiwanJobBankProvider(
+        "104", "https://example.com/jobs?keyword={keyword}", fetcher=fetcher
+    )
+    listing = JobListing(
+        "104", "detail-1", "Python 工程師", "測試公司", "台北市", "", "", "",
+        "https://example.com/job/detail-1",
+    )
+    enriched = provider.enrich(listing)
+
+    assert "FastAPI" in enriched.summary
+    assert "Kubernetes" in enriched.summary
+    assert "ignore" not in enriched.summary
+
+
 def test_one_unavailable_source_does_not_hide_other_results() -> None:
     class BrokenProvider:
         def search(self, keyword: str) -> list[JobListing]:

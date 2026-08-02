@@ -1,5 +1,5 @@
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from html import unescape
 from html.parser import HTMLParser
 from typing import Protocol
@@ -78,6 +78,27 @@ class _LinkParser(HTMLParser):
         self._href = None
         self._title = None
         self._text = []
+
+
+class _DetailTextParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+        self._ignored = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"script", "style", "noscript", "svg"}:
+            self._ignored += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in {"script", "style", "noscript", "svg"} and self._ignored:
+            self._ignored -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._ignored:
+            value = " ".join(data.split())
+            if value:
+                self.parts.append(value)
 
 
 class _CardParser(HTMLParser):
@@ -219,6 +240,18 @@ class TaiwanJobBankProvider:
             seen.update(item.external_id for item in new_results)
         return all_results
 
+    def enrich(self, listing: JobListing) -> JobListing:
+        request = Request(listing.url, headers={"User-Agent": "AI-Interview/1.0"})
+        try:
+            with self.fetcher(request, timeout=10) as response:
+                html = response.read().decode("utf-8", errors="ignore")
+            parser = _DetailTextParser()
+            parser.feed(html)
+            detail = " ".join(parser.parts)
+            return replace(listing, summary=detail[:16000]) if detail else listing
+        except Exception:
+            return listing
+
 
 class MultiSourceJobProvider:
     def __init__(self, providers: list[JobSearchProvider]) -> None:
@@ -233,6 +266,14 @@ class MultiSourceJobProvider:
                 # One blocked or unavailable source must not hide results from others.
                 continue
         return results
+
+    def enrich(self, listing: JobListing) -> JobListing:
+        for provider in self.providers:
+            if getattr(provider, "source", None) == listing.source:
+                enrich = getattr(provider, "enrich", None)
+                if enrich is not None:
+                    return enrich(listing)
+        return listing
 
 
 def default_job_search_provider() -> JobSearchProvider:
