@@ -22,7 +22,9 @@ class JobSearchService:
         self.auth = auth
         self.provider = provider
 
-    def search(self, token: str | None, keyword: str, location: str = "") -> list[JobListing]:
+    def search(
+        self, token: str | None, keyword: str, locations: list[str] | None = None
+    ) -> list[JobListing]:
         try:
             self.auth.authenticate(token)
         except AuthError as error:
@@ -32,11 +34,15 @@ class JobSearchService:
             raise JobSearchError(422, "請輸入職缺關鍵字")
         try:
             results = self.provider.search(cleaned)
-            if location:
+            selected_locations = [item.strip() for item in (locations or []) if item.strip()]
+            if selected_locations:
                 return [
                     item
                     for item in results
-                    if location in f"{item.location} {item.company} {item.summary}"
+                    if any(
+                        location in f"{item.location} {item.company} {item.summary}"
+                        for location in selected_locations
+                    )
                 ]
             return results
         except Exception as error:

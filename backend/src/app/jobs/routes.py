@@ -11,7 +11,7 @@ from .service import JobSearchError, JobSearchService
 
 class JobSearchRequest(BaseModel):
     keyword: str = Field(min_length=1, max_length=200)
-    location: str = Field(default="", max_length=40)
+    locations: list[str] = Field(default_factory=list, max_length=20)
 
 
 class JobImportRequest(BaseModel):
@@ -51,13 +51,13 @@ def create_jobs_router(
     ) -> dict[str, object]:
         try:
             results = JobSearchService(auth_provider(), job_provider).search(
-                session, payload.keyword, payload.location.strip()
+                session, payload.keyword, payload.locations
             )
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error
         return {
             "keyword": payload.keyword.strip(),
-            "location": payload.location.strip(),
+            "locations": payload.locations,
             "results": [item.serialise() for item in results],
         }
 

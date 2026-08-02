@@ -5,7 +5,7 @@ import { analyseJob, importJob, searchJobs, selectJob, type JobListing } from ".
 
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
-  const [location, setLocation] = useState("");
+  const [locations, setLocations] = useState<string[]>([]);
   const [results, setResults] = useState<JobListing[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export function JobsPanel() {
     setMessage("");
     setAnalysis(null);
     try {
-      setResults(await searchJobs(keyword, location));
+      setResults(await searchJobs(keyword, locations));
       setSelected(null);
       setSelectedJobId(null);
     } catch (error) {
@@ -90,8 +90,7 @@ export function JobsPanel() {
       </label>
       <label>
         工作地點
-        <select value={location} onChange={(event) => setLocation(event.target.value)}>
-          <option value="">全部縣市</option>
+        <select multiple value={locations} aria-label="工作地點（可複選）" onChange={(event) => setLocations(Array.from(event.target.selectedOptions, (option) => option.value))}>
           <option value="台北市">台北市</option>
           <option value="新北市">新北市</option>
           <option value="桃園市">桃園市</option>
@@ -130,7 +129,7 @@ export function JobsPanel() {
         <div className="table-scroll">
           <table>
             <thead>
-              <tr><th>職位名稱</th><th>地點</th><th>要求經驗</th><th>待遇</th><th>公司</th><th>操作</th></tr>
+              <tr><th>職位名稱</th><th>工作地點</th><th>工作經驗</th><th>工作待遇</th><th>公司名稱</th><th>操作</th></tr>
             </thead>
             <tbody>
               {results.map((job) => (

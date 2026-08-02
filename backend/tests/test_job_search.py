@@ -101,7 +101,7 @@ def test_member_can_search_jobs_by_keyword() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "keyword": "Python",
-        "location": "",
+        "locations": [],
         "results": [
             {
                 "source": "104",
@@ -176,10 +176,11 @@ def test_search_filters_results_by_selected_city() -> None:
         )
         client.cookies.set("session", login.cookies.get("session"))
         response = client.post(
-            "/api/v1/jobs/search", json={"keyword": "工程師", "location": "台北市"}
+            "/api/v1/jobs/search",
+            json={"keyword": "工程師", "locations": ["台北市", "台南市"]},
         )
     assert response.status_code == 200
-    assert [item["location"] for item in response.json()["results"]] == ["台北市"]
+    assert {item["location"] for item in response.json()["results"]} == {"台北市", "台南市"}
 
 
 def test_member_can_import_pasted_job_content() -> None:
