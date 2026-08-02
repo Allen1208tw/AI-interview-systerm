@@ -1,9 +1,9 @@
-from app.auth.service import AuthError, AuthService
 import json
 import re
 
 from sqlalchemy import select
 
+from app.auth.service import AuthError, AuthService
 from app.documents.models import DocumentVersion
 
 from .models import JobAnalysis, SelectedJob
