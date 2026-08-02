@@ -7,7 +7,6 @@ from app.auth.service import AuthError, AuthService
 from app.documents.models import DocumentVersion
 
 from .models import JobAnalysis, SelectedJob
-
 from .provider import JobListing, JobSearchProvider
 
 
