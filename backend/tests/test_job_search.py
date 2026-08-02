@@ -159,6 +159,7 @@ def test_member_can_search_jobs_by_keyword() -> None:
                 "salary": "月薪 50,000 起",
                 "summary": "負責 API 與資料服務開發",
                 "url": "https://example.com/jobs/104-abc",
+                "updated_at": "",
             }
         ],
     }
