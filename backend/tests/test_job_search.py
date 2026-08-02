@@ -343,3 +343,66 @@ def test_member_can_analyse_selected_job_against_resume() -> None:
     assert response.json()["resume_skills"] == ["docker", "fastapi", "python"]
     assert response.json()["required_skills"] == ["fastapi", "kubernetes", "python"]
     assert "2 / 3" in response.json()["explanation"]
+
+
+def test_analysis_boundary_receives_complete_resume_and_job() -> None:
+    captured: dict[str, str] = {}
+
+    def analyzer(resume: str, job: str) -> dict[str, object]:
+        captured["resume"] = resume
+        captured["job"] = job
+        return {
+            "score": 88,
+            "matched_terms": ["Python"],
+            "missing_terms": ["Kubernetes"],
+            "resume_skills": ["Python"],
+            "required_skills": ["Python", "Kubernetes"],
+            "explanation": "履歷具備 Python，缺少 Kubernetes。",
+        }
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+        job_analyzer=analyzer,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "boundary@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "boundary@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "boundary@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "履歷 Python FastAPI", "source_type": "text"},
+        ).json()
+        selected = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "pasted", "external_id": "boundary-job", "title": "Python 工程師",
+                "company": "測試公司", "location": "台北市", "experience": "3 年",
+                "salary": "60000", "summary": "Python Kubernetes", "url": "https://example.com/job",
+            },
+        ).json()
+        response = client.post(
+            "/api/v1/jobs/analyze",
+            json={"selected_job_id": selected["id"], "resume_version_id": resume["id"]},
+        )
+
+    assert response.status_code == 200
+    assert captured["resume"] == "履歷 Python FastAPI"
+    assert "Python 工程師" in captured["job"]
+    assert "3 年" in captured["job"]
+    assert response.json()["score"] == 88
+    assert response.json()["explanation"] == "履歷具備 Python，缺少 Kubernetes。"
