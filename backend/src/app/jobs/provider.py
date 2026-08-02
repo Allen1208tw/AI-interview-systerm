@@ -372,7 +372,6 @@ class MultiSourceJobProvider:
 def default_job_search_provider() -> JobSearchProvider:
     return MultiSourceJobProvider(
         [
-            TaiwanJobBankProvider("104", "https://www.104.com.tw/jobs/search/?keyword={keyword}&page={page}"),
             TaiwanJobBankProvider("1111", "https://api.1111.com.tw/search/job?ks={keyword}&page={page}"),
         ]
     )
