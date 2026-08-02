@@ -41,7 +41,7 @@ export function JobsPanel() {
 
   async function submit() {
     setBusy(true);
-    setMessage("正在搜尋 104、1111 等職缺網站資料；完整搜尋可能需要幾分鐘，請勿關閉此頁面。");
+    setMessage("正在搜尋 1111 職缺資料；完整搜尋可能需要幾分鐘，請勿關閉此頁面。");
     setAnalysis(null);
     try {
       const search = await searchJobs(keyword, locations);

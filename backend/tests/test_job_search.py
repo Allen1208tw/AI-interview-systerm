@@ -6,6 +6,7 @@ from app.auth.service import Mailer
 from app.jobs.provider import (
     JobListing,
     MultiSourceJobProvider,
+    _CardParser,
     TaiwanJobBankProvider,
     _extract_detail_counts,
     _extract_count,
@@ -136,6 +137,17 @@ def test_provider_extracts_public_headcount_and_applicant_count() -> None:
 
     assert _extract_count(text, r"(?:需求|招募|徵求|錄取)\s*(\d+)\s*(?:人|名)") == "3 人"
     assert _extract_count(text, r"(?:應徵|已應徵)\s*(\d+)\s*(?:人|名)") == "12 人"
+
+
+def test_fallback_card_parser_keeps_applicant_count() -> None:
+    parser = _CardParser("https://example.com", "1111")
+    parser.feed(
+        '<div class="item__job job-item" data-eno="x">'
+        '<a href="/job/x" title="Python">Python</a>'
+        "<p>應徵人數｜0-10 人</p></div>"
+    )
+
+    assert parser.results[0].applicant_count == "0-10 人"
 
 
 def test_provider_extracts_counts_from_detail_heading_and_span() -> None:

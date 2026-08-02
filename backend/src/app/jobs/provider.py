@@ -163,6 +163,7 @@ class _CardParser(HTMLParser):
         self.card: dict[str, str] | None = None
         self.capture: str | None = None
         self.buffer: list[str] = []
+        self.card_text: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
@@ -191,6 +192,8 @@ class _CardParser(HTMLParser):
             self.buffer = []
 
     def handle_data(self, data: str) -> None:
+        if self.card is not None:
+            self.card_text.append(data)
         if self.capture is not None:
             self.buffer.append(data)
 
@@ -219,9 +222,13 @@ class _CardParser(HTMLParser):
                         salary=self.card.get("salary", ""),
                         summary="",
                         url=url,
+                        applicant_count=_extract_labelled_count(
+                            " ".join(self.card_text), "應徵人數"
+                        ),
                     )
                 )
             self.card = None
+            self.card_text = []
 
 
 def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListing]:
