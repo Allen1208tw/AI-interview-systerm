@@ -340,3 +340,6 @@ def test_member_can_analyse_selected_job_against_resume() -> None:
     assert response.json()["score"] == 67
     assert response.json()["matched_terms"] == ["fastapi", "python"]
     assert response.json()["missing_terms"] == ["kubernetes"]
+    assert response.json()["resume_skills"] == ["docker", "fastapi", "python"]
+    assert response.json()["required_skills"] == ["fastapi", "kubernetes", "python"]
+    assert "2 / 3" in response.json()["explanation"]
