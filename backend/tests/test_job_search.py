@@ -7,6 +7,7 @@ from app.jobs.provider import (
     JobListing,
     MultiSourceJobProvider,
     TaiwanJobBankProvider,
+    _extract_detail_counts,
     _extract_count,
 )
 from app.jobs.service import _complete_assessment
@@ -92,7 +93,8 @@ def test_select_enriches_listing_with_job_detail_before_analysis() -> None:
     def fetcher(request, timeout):
         return FakeResponse(
             "<html><script>ignore()</script><main>職缺描述 Python FastAPI；要求 "
-            "Kubernetes 三年以上經驗</main></html>"
+            "Kubernetes 三年以上經驗</main><section><h3>需求人數</h3><span>2 人</span>"
+            "</section><section><h3>應徵人數</h3><span>0-10 人</span></section></html>"
         )
 
     provider = TaiwanJobBankProvider(
@@ -107,6 +109,8 @@ def test_select_enriches_listing_with_job_detail_before_analysis() -> None:
     assert "FastAPI" in enriched.summary
     assert "Kubernetes" in enriched.summary
     assert "ignore" not in enriched.summary
+    assert enriched.headcount == "2 人"
+    assert enriched.applicant_count == "0-10 人"
 
 
 def test_provider_extracts_public_headcount_and_applicant_count() -> None:
@@ -114,6 +118,15 @@ def test_provider_extracts_public_headcount_and_applicant_count() -> None:
 
     assert _extract_count(text, r"(?:需求|招募|徵求|錄取)\s*(\d+)\s*(?:人|名)") == "3 人"
     assert _extract_count(text, r"(?:應徵|已應徵)\s*(\d+)\s*(?:人|名)") == "12 人"
+
+
+def test_provider_extracts_counts_from_detail_heading_and_span() -> None:
+    html = """
+    <section><h3>需求人數</h3><span>2 人</span></section>
+    <section><h3>應徵人數</h3><span>0-10 人</span></section>
+    """
+
+    assert _extract_detail_counts(html) == ("2 人", "0-10 人")
 
 
 def test_one_unavailable_source_does_not_hide_other_results() -> None:

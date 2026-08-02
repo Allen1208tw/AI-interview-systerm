@@ -104,6 +104,53 @@ class _DetailTextParser(HTMLParser):
                 self.parts.append(value)
 
 
+class _HeadingValueParser(HTMLParser):
+    """Read public job counts rendered as an h3 label followed by a span value."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._heading_parts: list[str] | None = None
+        self._pending_field: str | None = None
+        self._value_parts: list[str] | None = None
+        self._value_depth = 0
+        self.values: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "h3":
+            self._heading_parts = []
+        elif tag == "span" and self._pending_field is not None and self._value_parts is None:
+            self._value_parts = []
+            self._value_depth = 1
+        elif self._value_parts is not None:
+            self._value_depth += 1
+
+    def handle_data(self, data: str) -> None:
+        if self._heading_parts is not None:
+            self._heading_parts.append(data)
+        if self._value_parts is not None:
+            self._value_parts.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "h3" and self._heading_parts is not None:
+            heading = "".join(self._heading_parts).replace(" ", "")
+            self._heading_parts = None
+            self._pending_field = {
+                "需求人數": "headcount",
+                "應徵人數": "applicant_count",
+            }.get(heading)
+            return
+        if self._value_parts is None:
+            return
+        self._value_depth -= 1
+        if self._value_depth != 0:
+            return
+        value = _normalise_count(" ".join(self._value_parts))
+        if self._pending_field is not None and value:
+            self.values[self._pending_field] = value
+        self._pending_field = None
+        self._value_parts = None
+
+
 class _CardParser(HTMLParser):
     """Parse the public job-card fields used by 1111's search page."""
 
@@ -206,12 +253,8 @@ def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListin
                 salary=clean(salary.group(1)) if salary else "",
                 summary="",
                 url=url,
-                headcount=_extract_count(
-                    card_text, r"(?:需求|招募|徵求|錄取)\s*(\d+)\s*(?:人|名)"
-                ),
-                applicant_count=_extract_count(
-                    card_text, r"(?:應徵|已應徵)\s*(\d+)\s*(?:人|名)"
-                ),
+                headcount=_extract_labelled_count(card_text, "需求人數"),
+                applicant_count=_extract_labelled_count(card_text, "應徵人數"),
             )
         )
     return results
@@ -220,6 +263,23 @@ def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListin
 def _extract_count(text: str, pattern: str) -> str:
     matched = re.search(pattern, text, re.I)
     return f"{matched.group(1)} 人" if matched else ""
+
+
+def _normalise_count(value: str) -> str:
+    compact = " ".join(unescape(value).split())
+    matched = re.search(r"(\d+(?:\s*(?:-|~|～|至)\s*\d+)?(?:\s*以上)?)\s*(?:人|名)", compact)
+    return f"{matched.group(1)} 人" if matched else ""
+
+
+def _extract_labelled_count(text: str, label: str) -> str:
+    matched = re.search(rf"{label}\s*(?:[:：｜|])?\s*([^\s].{{0,20}})", text)
+    return _normalise_count(matched.group(1)) if matched else ""
+
+
+def _extract_detail_counts(html: str) -> tuple[str, str]:
+    parser = _HeadingValueParser()
+    parser.feed(html)
+    return parser.values.get("headcount", ""), parser.values.get("applicant_count", "")
 
 
 class TaiwanJobBankProvider:
@@ -263,7 +323,13 @@ class TaiwanJobBankProvider:
             parser = _DetailTextParser()
             parser.feed(html)
             detail = " ".join(parser.parts)
-            return replace(listing, summary=detail[:16000]) if detail else listing
+            headcount, applicant_count = _extract_detail_counts(html)
+            return replace(
+                listing,
+                summary=detail[:16000] if detail else listing.summary,
+                headcount=headcount or listing.headcount,
+                applicant_count=applicant_count or listing.applicant_count,
+            )
         except Exception:
             return listing
 

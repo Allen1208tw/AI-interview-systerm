@@ -105,6 +105,9 @@ export function JobsPanel() {
       const chosen = await selectJob(job);
       setSelected(job.external_id);
       setSelectedJobId(chosen.id ?? null);
+      setResults((current) => current.map((item) => (
+        item.source === job.source && item.external_id === job.external_id ? chosen : item
+      )));
       setHasResumeVersion((await listVersions("resume")).length > 0);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "職缺選定失敗");
