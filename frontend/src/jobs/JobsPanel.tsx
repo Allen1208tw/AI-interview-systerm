@@ -114,7 +114,6 @@ export function JobsPanel() {
       if (versions.length === 0) throw new Error("請先上傳履歷");
       const result = await analyseJob(jobId, versions[0].id);
       setAnalysis(result);
-      setMessage(`符合項目：${result.matched_terms.join(", ") || "無"}；待補強：${result.missing_terms.join(", ") || "無"}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "履歷分析失敗");
     } finally {
@@ -177,8 +176,6 @@ export function JobsPanel() {
             <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
             <tbody>
               <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
-              <tr><th>符合條件</th><td>{analysis.matched_terms.join("、") || "目前沒有偵測到明確符合項目"}</td></tr>
-              <tr><th>待補強條件</th><td>{analysis.missing_terms.join("、") || "目前沒有偵測到待補強項目"}</td></tr>
               <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
               <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
               <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
