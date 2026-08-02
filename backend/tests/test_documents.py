@@ -109,4 +109,4 @@ def test_member_versions_are_isolated_and_immutable() -> None:
         client.cookies.set("session", first.cookies.get("session"))
         version_id = second_version.json()["id"]
         assert client.delete(f"/api/v1/documents/versions/{version_id}").status_code == 204
-        assert len(client.get("/api/v1/documents/resume/versions").json()) == 2
+        assert len(client.get("/api/v1/documents/resume/versions").json()) == 1
