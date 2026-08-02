@@ -18,6 +18,7 @@ export function JobsPanel() {
   const [results, setResults] = useState<JobListing[]>([]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isAnalysing, setIsAnalysing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [analysis, setAnalysis] = useState<{
@@ -106,6 +107,7 @@ export function JobsPanel() {
   async function runAnalysis(jobId: number | null) {
     if (jobId === null) return;
     setBusy(true);
+    setIsAnalysing(true);
     setMessage("");
     try {
       const versions = await listVersions("resume");
@@ -116,6 +118,7 @@ export function JobsPanel() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "履歷分析失敗");
     } finally {
+      setIsAnalysing(false);
       setBusy(false);
     }
   }
@@ -159,7 +162,7 @@ export function JobsPanel() {
           匯入並開始分析
         </button>
       </details>
-      {busy && <p className="analysis-loading" role="status">正在載入 AI 履歷匹配分析…</p>}
+      {isAnalysing && <p className="analysis-loading" role="status">正在載入 AI 履歷匹配分析…</p>}
       {analysis !== null && (
         <section className="analysis-panel" aria-label="履歷匹配度分析">
           <div className="analysis-heading">
