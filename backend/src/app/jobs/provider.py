@@ -1,4 +1,5 @@
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from html import unescape
 from html.parser import HTMLParser
@@ -299,11 +300,7 @@ class TaiwanJobBankProvider:
         self.fetcher = fetcher
 
     def search(self, keyword: str) -> list[JobListing]:
-        all_results: list[JobListing] = []
-        seen: set[str] = set()
-        # Collect every available public result page.  The UI keeps users
-        # informed while this longer-running crawl is in progress.
-        for page in range(1, self.max_pages + 1):
+        def fetch_page(page: int) -> tuple[int, list[JobListing]]:
             url = self.search_url.format(keyword=quote_plus(keyword), page=page)
             request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
             with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
@@ -317,11 +314,18 @@ class TaiwanJobBankProvider:
                 fallback = _LinkParser(url, self.source)
                 fallback.feed(html)
                 parsed = fallback.results
-            new_results = [item for item in parsed if item.external_id not in seen]
-            if not new_results:
-                break
-            all_results.extend(new_results)
-            seen.update(item.external_id for item in new_results)
+            return page, parsed
+
+        all_results: list[JobListing] = []
+        seen: set[str] = set()
+        # Fetch pages in small batches so the full 50-page search stays usable.
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            pages = executor.map(fetch_page, range(1, self.max_pages + 1))
+            for _, parsed in pages:
+                for item in parsed:
+                    if item.external_id not in seen:
+                        all_results.append(item)
+                        seen.add(item.external_id)
         return all_results
 
     def enrich(self, listing: JobListing) -> JobListing:

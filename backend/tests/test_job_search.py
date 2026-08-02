@@ -84,10 +84,10 @@ def test_provider_collects_multiple_search_pages() -> None:
     results = provider.search("Python")
 
     assert [item.external_id for item in results] == ["1", "2"]
-    assert requests[:2] == [
+    assert {
         "https://example.com/jobs?keyword=Python&page=1",
         "https://example.com/jobs?keyword=Python&page=2",
-    ]
+    }.issubset(set(requests))
 
 
 def test_provider_collects_all_configured_public_result_pages() -> None:
