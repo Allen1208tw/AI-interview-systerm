@@ -42,6 +42,7 @@ class JobAnalyseRequest(BaseModel):
 def create_jobs_router(
     auth_provider: Callable[[], AuthService],
     job_provider: JobSearchProvider,
+    analyzer: Callable[[str, str], dict[str, object]] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
@@ -97,7 +98,7 @@ def create_jobs_router(
         payload: JobAnalyseRequest, session: str | None = Cookie(default=None)
     ) -> dict[str, object]:
         try:
-            return JobSearchService(auth_provider(), job_provider).analyse(
+            return JobSearchService(auth_provider(), job_provider, analyzer).analyse(
                 session, payload.selected_job_id, payload.resume_version_id
             )
         except JobSearchError as error:

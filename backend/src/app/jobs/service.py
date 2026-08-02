@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Callable
 
 from sqlalchemy import select
 
@@ -7,6 +8,7 @@ from app.auth.service import AuthError, AuthService
 from app.documents.models import DocumentVersion
 
 from .models import JobAnalysis, SelectedJob
+from .openai import OpenAIAnalysisError
 from .provider import JobListing, JobSearchProvider
 
 
@@ -18,9 +20,15 @@ class JobSearchError(Exception):
 
 
 class JobSearchService:
-    def __init__(self, auth: AuthService, provider: JobSearchProvider) -> None:
+    def __init__(
+        self,
+        auth: AuthService,
+        provider: JobSearchProvider,
+        analyzer: Callable[[str, str], dict[str, object]] | None = None,
+    ) -> None:
         self.auth = auth
         self.provider = provider
+        self.analyzer = analyzer
 
     def search(
         self, token: str | None, keyword: str, locations: list[str] | None = None
@@ -94,6 +102,34 @@ class JobSearchService:
             )
             if job is None or resume is None:
                 raise JobSearchError(404, "找不到選定職缺或履歷版本")
+            if self.analyzer is not None:
+                try:
+                    result = self.analyzer(
+                        resume.parsed_text,
+                        "\n".join(
+                            [
+                                job.title, job.company, job.location,
+                                job.experience, job.salary, job.summary,
+                            ]
+                        ),
+                    )
+                except OpenAIAnalysisError as error:
+                    raise JobSearchError(503, str(error)) from error
+                analysis = JobAnalysis(
+                    user_id=user.id, selected_job_id=job.id, resume_version_id=resume.id,
+                    score=int(str(result["score"])),
+                    matched_terms=json.dumps(result["matched_terms"], ensure_ascii=False),
+                    missing_terms=json.dumps(result["missing_terms"], ensure_ascii=False),
+                    analyzed_at=self.auth.now(),
+                )
+                db.add(analysis)
+                db.flush()
+                return {
+                    "id": analysis.id,
+                    "selected_job_id": job.id,
+                    "resume_version_id": resume.id,
+                    **result,
+                }
             required = _skill_terms(job.summary)
             if not required:
                 required = _skill_terms(
