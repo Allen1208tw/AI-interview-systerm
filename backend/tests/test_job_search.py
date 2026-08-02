@@ -3,7 +3,12 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from app.auth.service import Mailer
-from app.jobs.provider import JobListing, MultiSourceJobProvider, TaiwanJobBankProvider
+from app.jobs.provider import (
+    JobListing,
+    MultiSourceJobProvider,
+    TaiwanJobBankProvider,
+    _extract_count,
+)
 from app.jobs.service import _complete_assessment
 from app.main import create_app
 
@@ -104,6 +109,13 @@ def test_select_enriches_listing_with_job_detail_before_analysis() -> None:
     assert "ignore" not in enriched.summary
 
 
+def test_provider_extracts_public_headcount_and_applicant_count() -> None:
+    text = "徵求 3 人，應徵 12 人"
+
+    assert _extract_count(text, r"(?:需求|招募|徵求|錄取)\s*(\d+)\s*(?:人|名)") == "3 人"
+    assert _extract_count(text, r"(?:應徵|已應徵)\s*(\d+)\s*(?:人|名)") == "12 人"
+
+
 def test_one_unavailable_source_does_not_hide_other_results() -> None:
     class BrokenProvider:
         def search(self, keyword: str) -> list[JobListing]:
@@ -160,6 +172,8 @@ def test_member_can_search_jobs_by_keyword() -> None:
                 "summary": "負責 API 與資料服務開發",
                 "url": "https://example.com/jobs/104-abc",
                 "updated_at": "",
+                "headcount": "",
+                "applicant_count": "",
             }
         ],
     }

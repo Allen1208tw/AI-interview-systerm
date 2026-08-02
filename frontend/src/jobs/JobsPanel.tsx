@@ -211,7 +211,7 @@ export function JobsPanel() {
                 <th><button className="table-sort" type="button" onClick={() => changeSort("location")}>工作地點{sortIndicator("location")}</button></th>
                 <th><button className="table-sort" type="button" onClick={() => changeSort("experience")}>工作經驗{sortIndicator("experience")}</button></th>
                 <th><button className="table-sort" type="button" onClick={() => changeSort("salary")}>工作待遇{sortIndicator("salary")}</button></th>
-                <th><button className="table-sort" type="button" onClick={() => changeSort("company")}>公司名稱{sortIndicator("company")}</button></th><th>職缺摘要</th><th>更新時間</th>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("company")}>公司名稱{sortIndicator("company")}</button></th><th>需求人數</th><th>應徵人數</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -223,7 +223,7 @@ export function JobsPanel() {
                   <td>{job.experience || "未提供"}</td>
                   <td>{job.salary || "未提供"}</td>
                   <td>{job.company || "未提供"}</td>
-                  <td>{job.summary || "未提供"}</td><td>{job.updated_at || "未提供"}</td>
+                  <td>{job.headcount || "未提供"}</td><td>{job.applicant_count || "未提供"}</td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
                     <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion} onClick={() => void analyseSelected()}>開始分析</button>

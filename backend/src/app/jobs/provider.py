@@ -19,6 +19,8 @@ class JobListing:
     summary: str
     url: str
     updated_at: str = ""
+    headcount: str = ""
+    applicant_count: str = ""
 
     def serialise(self) -> dict[str, str]:
         return asdict(self)
@@ -192,6 +194,7 @@ def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListin
         def clean(value: str) -> str:
             return " ".join(re.sub(r"<[^>]+>", " ", unescape(value)).split())
         url = urljoin(base_url, title.group(1))
+        card_text = clean(card)
         results.append(
             JobListing(
                 source=source,
@@ -203,9 +206,20 @@ def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListin
                 salary=clean(salary.group(1)) if salary else "",
                 summary="",
                 url=url,
+                headcount=_extract_count(
+                    card_text, r"(?:需求|招募|徵求|錄取)\s*(\d+)\s*(?:人|名)"
+                ),
+                applicant_count=_extract_count(
+                    card_text, r"(?:應徵|已應徵)\s*(\d+)\s*(?:人|名)"
+                ),
             )
         )
     return results
+
+
+def _extract_count(text: str, pattern: str) -> str:
+    matched = re.search(pattern, text, re.I)
+    return f"{matched.group(1)} 人" if matched else ""
 
 
 class TaiwanJobBankProvider:

@@ -9,7 +9,8 @@ export type JobListing = {
   salary: string;
   summary: string;
   url: string;
-  updated_at?: string;
+  headcount?: string;
+  applicant_count?: string;
 };
 
 export async function searchJobs(keyword: string, locations: string[]): Promise<{ results: JobListing[]; source_status: Record<string, string> }> {
