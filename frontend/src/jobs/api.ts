@@ -62,6 +62,8 @@ export async function selectJob(job: JobListing): Promise<JobListing> {
 }
 
 export async function analyseJob(selectedJobId: number, resumeVersionId: number): Promise<{
+  job_title: string;
+  job_language_requirement: string;
   score: number;
   matched_terms: string[];
   missing_terms: string[];
@@ -83,6 +85,8 @@ export async function analyseJob(selectedJobId: number, resumeVersionId: number)
   });
   const body = (await response.json()) as {
     detail?: string;
+    job_title?: string;
+    job_language_requirement?: string;
     score?: number;
     matched_terms?: string[];
     missing_terms?: string[];
@@ -98,6 +102,8 @@ export async function analyseJob(selectedJobId: number, resumeVersionId: number)
   };
   if (!response.ok) throw new Error(body.detail ?? "履歷分析失敗");
   return {
+    job_title: body.job_title ?? "",
+    job_language_requirement: body.job_language_requirement ?? "",
     score: body.score ?? 0,
     matched_terms: body.matched_terms ?? [],
     missing_terms: body.missing_terms ?? [],

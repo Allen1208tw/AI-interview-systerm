@@ -1,3 +1,4 @@
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
@@ -104,6 +105,73 @@ class _DetailTextParser(HTMLParser):
             value = " ".join(data.split())
             if value:
                 self.parts.append(value)
+
+
+class _RequirementListParser(HTMLParser):
+    """Collect every 1111 course-link list item from a job detail page."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.computer_skills: list[str] = []
+        self.language_requirements: list[str] = []
+        self._parts: list[str] | None = None
+        self._nested_li_depth = 0
+        self._has_course_link = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "li":
+            if self._parts is None:
+                self._parts = []
+                self._nested_li_depth = 0
+                self._has_course_link = False
+            else:
+                self._nested_li_depth += 1
+            return
+        if self._parts is None or tag != "a":
+            return
+        href = dict(attrs).get("href") or ""
+        parsed = urlparse(href)
+        if (
+            parsed.hostname == "www.1111edu.com.tw"
+            and parsed.path == "/search_result_course.php"
+            and "keyword=" in parsed.query
+        ):
+            self._has_course_link = True
+
+    def handle_data(self, data: str) -> None:
+        if self._parts is not None:
+            value = " ".join(data.split())
+            if value:
+                self._parts.append(value)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag != "li" or self._parts is None:
+            return
+        if self._nested_li_depth:
+            self._nested_li_depth -= 1
+            return
+        text = _normalise_requirement_text(" ".join(self._parts))
+        if self._has_course_link and text:
+            if any(marker in text for marker in ("聽｜", "說｜", "讀｜", "寫｜")):
+                self.language_requirements.append(text)
+            else:
+                self.computer_skills.append(text)
+        self._parts = None
+
+
+def _normalise_requirement_text(value: str) -> str:
+    return re.sub(r"\s*([、｜])\s*", r"\1", value).strip("、 ")
+
+
+def _unique_in_order(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        key = value.casefold()
+        if key not in seen:
+            seen.add(key)
+            result.append(value)
+    return result
 
 
 class _HeadingValueParser(HTMLParser):
@@ -315,6 +383,72 @@ def _is_allowed_1111_job_url(url: str) -> bool:
     )
 
 
+_1111_GRAPHQL_URL = "https://webapi.1111.com.tw/gqlApi/api/job"
+_1111_DETAIL_QUERY = """
+query q($getEmpView:ArgGetEmpViewInput) {
+  getEmpView(input:$getEmpView) {
+    status
+    result {
+      position0
+      gradeCht
+      experience
+      matter
+      additional
+      workSkill
+      language { k v }
+      comSkills { k v }
+    }
+  }
+}
+"""
+
+
+def _is_1111_challenge(html: str) -> bool:
+    lowered = html.casefold()
+    return "<title>loading...</title>" in lowered or "altcha" in lowered
+
+
+def _graphql_label(value: object) -> str:
+    text = str(value or "").strip()
+    return text.split("_", 1)[-1].strip()
+
+
+def _graphql_language_requirement(item: object) -> str:
+    if not isinstance(item, dict):
+        return ""
+    language = _graphql_label(item.get("k"))
+    levels = [_graphql_label(value) for value in str(item.get("v") or "").split(",")]
+    levels = [value for value in levels if value]
+    if not language:
+        return ""
+    labels = ("聽", "說", "讀", "寫")
+    details = "、".join(
+        f"{label}｜{level}" for label, level in zip(labels, levels, strict=False)
+    )
+    return f"{language} {details}".strip()
+
+
+def _textual_language_requirements(text: str) -> list[str]:
+    language_marker = re.compile(
+        r"英文|英語|日文|日語|韓文|韓語|English|Japanese|Korean|"
+        r"TOEIC|TOEFL|IELTS|JLPT",
+        re.I,
+    )
+    requirement_marker = re.compile(
+        r"能力|程度|精通|流利|中等|高等|初等|讀寫|聽說|須|需|要求|佳|"
+        r"N[1-5]|Fluent|Advanced|Intermediate|Basic",
+        re.I,
+    )
+    candidates = re.split(r"[\n。；;]+", unescape(text))
+    return _unique_in_order(
+        [
+            " ".join(candidate.split()).strip("，,、 ")
+            for candidate in candidates
+            if language_marker.search(candidate) and requirement_marker.search(candidate)
+        ]
+    )
+
+
 class TaiwanJobBankProvider:
     max_pages = 50
     request_timeout_seconds = 10
@@ -363,6 +497,71 @@ class TaiwanJobBankProvider:
         )
         return all_results
 
+    def _enrich_from_graphql(self, listing: JobListing) -> JobListing:
+        payload = json.dumps(
+            {
+                "query": _1111_DETAIL_QUERY,
+                "variables": {"getEmpView": {"eNo": int(listing.external_id)}},
+            }
+        ).encode()
+        request = Request(
+            _1111_GRAPHQL_URL,
+            data=payload,
+            headers={
+                "User-Agent": "Mozilla/5.0",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "Origin": "https://www.1111.com.tw",
+                "Referer": listing.url,
+            },
+            method="POST",
+        )
+        with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
+            body = json.loads(response.read().decode("utf-8", errors="strict"))
+        view = body.get("data", {}).get("getEmpView", {})
+        result = view.get("result") if view.get("status") == 1 else None
+        if not isinstance(result, dict):
+            raise ValueError("1111 detail API returned no job")
+
+        languages = _unique_in_order(
+            requirement
+            for item in result.get("language") or []
+            if (requirement := _graphql_language_requirement(item))
+        )
+        if not languages:
+            languages = _textual_language_requirements(
+                "\n".join(
+                    [
+                        str(result.get("matter") or ""),
+                        str(result.get("additional") or ""),
+                        str(result.get("workSkill") or ""),
+                    ]
+                )
+            )
+        computer_skills = _unique_in_order(
+            skill
+            for item in result.get("comSkills") or []
+            if isinstance(item, dict) and (skill := str(item.get("v") or "").strip())
+        )
+        sections = [
+            str(result.get("matter") or "").strip(),
+            str(result.get("additional") or "").strip(),
+        ]
+        education = str(result.get("gradeCht") or "").strip()
+        if education:
+            sections.append(f"[學歷要求] {education}")
+        if computer_skills:
+            sections.append(f"[電腦專長] {'、'.join(computer_skills)}")
+        if languages:
+            sections.append(f"[外語能力] {'；'.join(languages)}")
+        sections = [section for section in sections if section]
+        return replace(
+            listing,
+            title=str(result.get("position0") or listing.title).strip(),
+            experience=str(result.get("experience") or listing.experience).strip(),
+            summary="\n".join(sections)[:16000] or listing.summary,
+        )
+
     def enrich(self, listing: JobListing) -> JobListing:
         if self.source == "1111" and not _is_allowed_1111_job_url(listing.url):
             return replace(
@@ -372,6 +571,8 @@ class TaiwanJobBankProvider:
         try:
             with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
                 html = response.read().decode("utf-8", errors="ignore")
+            if self.source == "1111" and _is_1111_challenge(html):
+                return self._enrich_from_graphql(listing)
             parser = _DetailTextParser()
             parser.feed(html)
             detail = " ".join(parser.parts)
@@ -380,9 +581,18 @@ class TaiwanJobBankProvider:
                     listing, applicant_count="", applicant_count_kind="unavailable"
                 )
             headcount, applicant_count = _extract_detail_counts(html)
+            requirements = _RequirementListParser()
+            requirements.feed(html)
+            sections = [detail] if detail else [listing.summary]
+            computer_skills = _unique_in_order(requirements.computer_skills)
+            language_requirements = _unique_in_order(requirements.language_requirements)
+            if computer_skills:
+                sections.append(f"[電腦專長] {'、'.join(computer_skills)}")
+            if language_requirements:
+                sections.append(f"[外語能力] {'；'.join(language_requirements)}")
             return replace(
                 listing,
-                summary=detail[:16000] if detail else listing.summary,
+                summary="\n".join(sections)[:16000],
                 headcount=headcount or listing.headcount,
                 applicant_count=applicant_count,
                 applicant_count_kind=(
@@ -390,6 +600,11 @@ class TaiwanJobBankProvider:
                 ),
             )
         except Exception:
+            if self.source == "1111":
+                try:
+                    return self._enrich_from_graphql(listing)
+                except Exception:
+                    pass
             return replace(
                 listing, applicant_count="", applicant_count_kind="unavailable"
             )

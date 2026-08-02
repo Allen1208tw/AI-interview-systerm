@@ -24,6 +24,7 @@ export function JobsPanel() {
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [analysis, setAnalysis] = useState<{
+    job_title: string; job_language_requirement: string;
     score: number; matched_terms: string[]; missing_terms: string[];
     resume_skills: string[]; required_skills: string[]; explanation: string;
     improvement_suggestions: string[]; education_assessment: string; language_assessment: string;
@@ -99,6 +100,9 @@ export function JobsPanel() {
     [currentPage, sortedResults],
   );
   const sortIndicator = (key: SortKey) => sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : "";
+  const resumeLanguageEvidence = analysis?.language_evidence
+    .filter((item) => !item.startsWith("職缺要求："))
+    .map((item) => item.replace(/^履歷證據：/, "")) ?? [];
 
   useEffect(() => {
     const pending = visibleResults.filter((job) => (
@@ -258,6 +262,7 @@ export function JobsPanel() {
             <caption>履歷與目前選定職缺的分析結果</caption>
             <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
             <tbody>
+              <tr><th>本次分析職缺</th><td>{analysis.job_title || "未提供職缺名稱"}</td></tr>
               <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
               <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
               <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
@@ -265,8 +270,10 @@ export function JobsPanel() {
               <tr><th>學歷背景評估</th><td>{analysis.education_assessment}</td></tr>
               <tr><th>學歷依據</th><td>{analysis.education_evidence.join("、") || "未從履歷原文辨識到學歷資訊"}</td></tr>
               <tr><th>外語能力評估</th><td>{analysis.language_assessment}</td></tr>
+              <tr><th>履歷外語填寫狀態</th><td>{resumeLanguageEvidence.length > 0
+                ? `履歷已填寫：${resumeLanguageEvidence.join("、")}`
+                : "履歷未填寫可辨識的外語能力"}</td></tr>
               <tr><th>外語依據</th><td>{analysis.language_evidence.join("、") || "未從履歷原文辨識到外語資訊"}</td></tr>
-              <tr><th>職缺要求依據</th><td>{analysis.job_requirement_evidence.join("、") || "未從職缺原文辨識到技能要求"}</td></tr>
               <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
             </tbody>
           </table>

@@ -1,6 +1,6 @@
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
@@ -65,7 +65,10 @@ class JobSearchService:
             raise JobSearchError(error.status_code, error.detail) from error
         now = self.auth.now()
         enrich = getattr(self.provider, "enrich", None)
-        if enrich is not None and not listing.summary.strip():
+        # 1111 search cards only provide a short summary.  A member's explicit
+        # selection is the point at which fetching the full public detail is
+        # justified, even when the card already contains text.
+        if enrich is not None and (listing.source == "1111" or not listing.summary.strip()):
             listing = enrich(listing)
         with self.auth.sessions.begin() as db:
             selected = db.scalar(
@@ -157,6 +160,33 @@ class JobSearchService:
             )
             if job is None or resume is None:
                 raise JobSearchError(404, "找不到選定職缺或履歷版本")
+            enrich = getattr(self.provider, "enrich", None)
+            if enrich is not None and job.source == "1111":
+                # Previously selected jobs may only contain the old search-card
+                # summary. Refresh public detail at analysis time so the
+                # assessment sees current degree, language and skill requirements.
+                listing = JobListing(
+                    source=job.source,
+                    external_id=job.external_id,
+                    title=job.title,
+                    company=job.company,
+                    location=job.location,
+                    experience=job.experience,
+                    salary=job.salary,
+                    summary=job.summary,
+                    url=job.url,
+                )
+                try:
+                    refreshed = enrich(listing)
+                except Exception:
+                    refreshed = listing
+                job.title = refreshed.title
+                job.company = refreshed.company
+                job.location = refreshed.location
+                job.experience = refreshed.experience
+                job.salary = refreshed.salary
+                job.summary = refreshed.summary
+                job.url = refreshed.url
             if self.analyzer is not None:
                 try:
                     job_text = _job_text(job)
@@ -181,6 +211,10 @@ class JobSearchService:
                     "id": analysis.id,
                     "selected_job_id": job.id,
                     "resume_version_id": resume.id,
+                    "job_title": job.title,
+                    "job_language_requirement": _structured_section(
+                        job_text, "外語能力"
+                    ),
                     **result,
                 }
             required = _skill_terms(job.summary)
@@ -196,11 +230,7 @@ class JobSearchService:
             education_terms = re.findall(
                 r"(?:博士|碩士|學士|大學|學院|科系|畢業)", resume.parsed_text
             )
-            language_terms = re.findall(
-                r"(?:TOEIC|IELTS|TOEFL|多益|雅思|托福|英文|英語|日文|日語|韓文|外語)",
-                resume.parsed_text,
-                re.I,
-            )
+            language_terms = _language_terms(resume.parsed_text)
             score = round(len(matched) * 100 / len(required)) if required else 0
             analysis = JobAnalysis(
                 user_id=user.id,
@@ -217,6 +247,10 @@ class JobSearchService:
                 "id": analysis.id,
                 "selected_job_id": job.id,
                 "resume_version_id": resume.id,
+                "job_title": job.title,
+                "job_language_requirement": _structured_section(
+                    job.summary, "外語能力"
+                ),
                 "score": score,
                 "matched_terms": matched,
                 "missing_terms": missing,
@@ -285,11 +319,40 @@ def _skill_terms(text: str) -> set[str]:
     catalog = (
         "python", "java", "javascript", "typescript", "react", "vue", "angular", "fastapi",
         "django", "flask", "node.js", "docker", "kubernetes", "sql", "mysql", "postgresql",
-        "redis", "git", "aws", "azure", "gcp", "linux", "excel", "power bi", "tensorflow",
+        "redis", "git", "aws", "azure", "gcp", "linux", "shell script", "bash", "powershell",
+        "excel", "power bi", "tensorflow",
         "pytorch", "機器學習", "資料分析",
     )
     lowered = text.lower()
     return {skill for skill in catalog if skill in lowered}
+
+
+def _language_terms(text: str) -> list[str]:
+    patterns = (
+        r"(?:TOEIC|IELTS|TOEFL|多益|雅思|托福)\s*[:：-]?\s*\d{0,4}",
+        r"(?:英文|英語|日文|日語|韓文|韓語|外語)"
+        r"[^\s，。；;]{0,20}",
+        r"(?:English|Japanese|Korean|Chinese|Mandarin)"
+        r"(?:\s*[:：-]?\s*(?:Native|Fluent|Advanced|Intermediate|Basic))?",
+    )
+    return _unique_strings(
+        match.group(0).strip()
+        for pattern in patterns
+        for match in re.finditer(pattern, text, re.I)
+        if match.group(0).strip()
+    )
+
+
+def _unique_strings(values: Iterable[object]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        text = str(value).strip()
+        key = text.casefold()
+        if text and key not in seen:
+            seen.add(key)
+            result.append(text)
+    return result
 
 
 def _complete_assessment(
@@ -308,26 +371,66 @@ def _complete_assessment(
     education_terms = re.findall(
         r"(?:博士|碩士|學士|大學|學院|科系|畢業)[^\s，。；;]{0,20}", resume_text
     )
-    language_terms = re.findall(
-        r"(?:TOEIC|IELTS|TOEFL|多益|雅思|托福|英文|英語|日文|日語|韓文|外語)"
-        r"[^\s，。；;]{0,20}",
-        resume_text,
-        re.I,
-    )
+    language_terms = _language_terms(resume_text)
     education = str(result.get("education_assessment", "")).strip()
     language = str(result.get("language_assessment", "")).strip()
-    if not education or education in {"未提供足夠學歷資訊", "未提供"}:
+    required_degree = _job_degree_requirement(job_text)
+    resume_degree = _highest_degree(resume_text)
+    if required_degree is not None:
+        required_name, required_rank = required_degree
+        if resume_degree is None:
+            education = (
+                f"職缺最低學歷要求：{required_name}。履歷未提供可辨識的最高學位，"
+                "因此無法確認是否符合。"
+            )
+            result["education_evidence"] = [f"職缺要求：{required_name}"]
+        else:
+            resume_name, resume_rank = resume_degree
+            verdict = "未達職缺最低學歷要求" if resume_rank < required_rank else "符合職缺最低學歷要求"
+            education = (
+                f"職缺最低學歷要求：{required_name}；履歷可辨識最高學位：{resume_name}。"
+                f"結論：{verdict}。"
+            )
+            result["education_evidence"] = [
+                f"職缺要求：{required_name}", f"履歷證據：{resume_name}",
+            ]
+    elif not education or education in {"未提供足夠學歷資訊", "未提供"}:
         education = (
             f"履歷已提供：{'、'.join(education_terms)}。請確認學歷與職缺要求的關聯。"
             if education_terms
             else "履歷未提供可辨識的學歷背景；請補上最高學歷、科系、畢業年份及相關課程。"
         )
-    if not language or language in {"未提供足夠外語資訊", "未提供"}:
+    job_language = _structured_section(job_text, "外語能力")
+    if job_language:
+        if language_terms:
+            language = (
+                f"職缺外語要求：{job_language}。履歷可辨識外語證據：{'、'.join(language_terms)}。"
+                "請依各項聽、說、讀、寫要求確認是否足夠。"
+            )
+            result["language_evidence"] = [
+                f"職缺要求：{job_language}",
+                *[f"履歷證據：{term}" for term in language_terms],
+            ]
+        else:
+            language = (
+                f"職缺外語要求：{job_language}。履歷未提供可辨識的外語能力，"
+                "無法確認是否符合。"
+            )
+            result["language_evidence"] = [f"職缺要求：{job_language}"]
+    elif language_terms:
         language = (
-            f"履歷已提供：{'、'.join(language_terms)}。請補上程度、檢定分數與實際使用情境。"
-            if language_terms
-            else "履歷未提供可辨識的外語能力；請補上語言、程度、檢定成績或工作使用經驗。"
+            f"職缺未列明外語能力要求。履歷可辨識外語證據：{'、'.join(language_terms)}。"
+            "本次僅能確認履歷已有外語資訊，無法判定是否符合未明示的職缺門檻。"
         )
+        result["language_evidence"] = [
+            *[f"履歷證據：{term}" for term in language_terms],
+        ]
+    else:
+        language = (
+            "職缺未列明外語能力要求；履歷也未提供可辨識的外語能力，"
+            "因此本次無法進行外語程度比對。"
+        )
+        result["language_evidence"] = []
     result["improvement_suggestions"] = suggestions
     result["education_assessment"] = education
     result["language_assessment"] = language
@@ -338,6 +441,24 @@ def _complete_assessment(
     if not _string_list(result.get("job_requirement_evidence")):
         result["job_requirement_evidence"] = sorted(_skill_terms(job_text))
     return result
+
+
+_DEGREE_RANK = {"學士": 1, "大學": 1, "碩士": 2, "博士": 3}
+
+
+def _highest_degree(text: str) -> tuple[str, int] | None:
+    matches = [(name, rank) for name, rank in _DEGREE_RANK.items() if name in text]
+    return max(matches, key=lambda item: item[1]) if matches else None
+
+
+def _job_degree_requirement(text: str) -> tuple[str, int] | None:
+    match = re.search(r"(?:\[?(?:學歷要求|教育程度)\]?\s*[:：]?\s*)([^\n]{0,120})", text)
+    return _highest_degree(match.group(1)) if match else None
+
+
+def _structured_section(text: str, label: str) -> str:
+    match = re.search(rf"\[{re.escape(label)}\]\s*(.*?)(?=\n\[|\Z)", text, re.S)
+    return " ".join(match.group(1).split()) if match else ""
 
 
 def _string_list(value: object) -> list[str]:
