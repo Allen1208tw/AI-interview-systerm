@@ -24,6 +24,7 @@ export function JobsPanel() {
   const [analysis, setAnalysis] = useState<{
     score: number; matched_terms: string[]; missing_terms: string[];
     resume_skills: string[]; required_skills: string[]; explanation: string;
+    improvement_suggestions: string[]; education_assessment: string; language_assessment: string;
   } | null>(null);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
@@ -178,6 +179,9 @@ export function JobsPanel() {
               <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
               <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
               <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
+              <tr><th>具體改善建議</th><td><ul className="analysis-list">{analysis.improvement_suggestions.map((item) => <li key={item}>{item}</li>)}</ul></td></tr>
+              <tr><th>學歷背景評估</th><td>{analysis.education_assessment}</td></tr>
+              <tr><th>外語能力評估</th><td>{analysis.language_assessment}</td></tr>
               <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
             </tbody>
           </table>

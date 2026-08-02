@@ -169,6 +169,11 @@ class JobSearchService:
                     if required
                     else "職缺資料沒有可辨識的技能要求，請補充職缺內容後再分析。"
                 ),
+                "improvement_suggestions": [
+                    f"補充與職缺相關的專案成果：{term}" for term in missing[:3]
+                ],
+                "education_assessment": "請在履歷中清楚標示學位、科系與畢業年份。",
+                "language_assessment": "請在履歷中標示外語能力、檢定成績或實際使用情境。",
             }
 
 

@@ -54,6 +54,9 @@ export async function analyseJob(selectedJobId: number, resumeVersionId: number)
   resume_skills: string[];
   required_skills: string[];
   explanation: string;
+  improvement_suggestions: string[];
+  education_assessment: string;
+  language_assessment: string;
 }> {
   const response = await fetch("/api/v1/jobs/analyze", {
     method: "POST",
@@ -69,6 +72,9 @@ export async function analyseJob(selectedJobId: number, resumeVersionId: number)
     resume_skills?: string[];
     required_skills?: string[];
     explanation?: string;
+    improvement_suggestions?: string[];
+    education_assessment?: string;
+    language_assessment?: string;
   };
   if (!response.ok) throw new Error(body.detail ?? "履歷分析失敗");
   return {
@@ -78,5 +84,8 @@ export async function analyseJob(selectedJobId: number, resumeVersionId: number)
     resume_skills: body.resume_skills ?? [],
     required_skills: body.required_skills ?? [],
     explanation: body.explanation ?? "",
+    improvement_suggestions: body.improvement_suggestions ?? [],
+    education_assessment: body.education_assessment ?? "",
+    language_assessment: body.language_assessment ?? "",
   };
 }

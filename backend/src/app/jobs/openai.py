@@ -25,7 +25,8 @@ class OpenAIResumeAnalyzer:
 輸出單一 JSON 物件，不要 Markdown：
 {{"score": 0-100, "matched_terms": ["符合技能"], "missing_terms": ["缺少技能"],
 "resume_skills": ["履歷技能"], "required_skills": ["職缺要求技能"],
-"explanation": "繁體中文詳細說明"}}
+"explanation": "繁體中文詳細說明", "improvement_suggestions": ["具體可執行建議"],
+"education_assessment": "學歷背景與職缺要求的評估", "language_assessment": "外語能力評估"}}
 
 履歷：
 {resume[:20000]}
@@ -96,4 +97,7 @@ def _normalise(value: object) -> dict[str, object]:
         "resume_skills": [str(item) for item in value.get("resume_skills", [])],
         "required_skills": [str(item) for item in value.get("required_skills", [])],
         "explanation": str(value.get("explanation", "")),
+        "improvement_suggestions": [str(item) for item in value.get("improvement_suggestions", [])],
+        "education_assessment": str(value.get("education_assessment", "未提供足夠學歷資訊")),
+        "language_assessment": str(value.get("language_assessment", "未提供足夠外語資訊")),
     }

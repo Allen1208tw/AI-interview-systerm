@@ -298,6 +298,11 @@ button:disabled {
   background: #f4f7fb;
 }
 
+.analysis-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
 @media (max-width: 40rem) {
   .member-row {
     grid-template-columns: 1fr;
