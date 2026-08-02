@@ -16,8 +16,9 @@ class OpenAIResumeAnalyzer:
 
     @classmethod
     def from_env(cls) -> "OpenAIResumeAnalyzer | None":
-        key = os.getenv("OPENAI_API_KEY", "").strip()
-        return cls(key, os.getenv("OPENAI_MODEL", "gpt-4.1-mini")) if key else None
+        key = os.getenv("OPENAI_API_KEY", "").strip() or _read_dotenv("OPENAI_API_KEY")
+        model = os.getenv("OPENAI_MODEL", "").strip() or _read_dotenv("OPENAI_MODEL")
+        return cls(key, model or "gpt-4.1-mini") if key else None
 
     def __call__(self, resume: str, job: str) -> dict[str, object]:
         prompt = f"""請分析以下履歷與職缺的匹配度，只能根據提供的內容回答。
@@ -57,6 +58,17 @@ class OpenAIResumeAnalyzer:
 def unavailable_analyzer(resume: str, job: str) -> dict[str, object]:
     del resume, job
     raise OpenAIAnalysisError("尚未設定 OPENAI_API_KEY，無法進行 AI 匹配分析")
+
+
+def _read_dotenv(name: str) -> str:
+    try:
+        with open(".env", encoding="utf-8") as dotenv:
+            for line in dotenv:
+                if line.startswith(f"{name}="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        return ""
+    return ""
 
 
 def _output_text(payload: Mapping[str, object]) -> str:
