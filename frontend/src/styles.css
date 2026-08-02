@@ -145,6 +145,35 @@ button:disabled {
   margin: 0;
 }
 
+.table-sort {
+  width: 100%;
+  padding: 0.25rem;
+  color: #172033;
+  background: transparent;
+  text-align: left;
+}
+
+.table-sort:hover {
+  background: #eef4ff;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.pagination button {
+  min-width: 2.25rem;
+  padding: 0.45rem 0.7rem;
+}
+
+.pagination .active-page {
+  background: #0f3f91;
+}
+
 @media (max-width: 40rem) {
   .member-row {
     grid-template-columns: 1fr;

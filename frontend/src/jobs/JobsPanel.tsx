@@ -9,6 +9,9 @@ const TAIWAN_LOCATIONS = [
   "嘉義市", "嘉義縣", "屏東縣", "澎湖縣", "金門縣", "連江縣",
 ];
 
+type SortKey = "title" | "location" | "experience" | "salary" | "company";
+const PAGE_SIZE = 10;
+
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
   const [locations, setLocations] = useState<string[]>([]);
@@ -21,6 +24,9 @@ export function JobsPanel() {
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
   const [pastedContent, setPastedContent] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("title");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
+  const [currentPage, setCurrentPage] = useState(1);
 
   async function submit() {
     setBusy(true);
@@ -28,6 +34,7 @@ export function JobsPanel() {
     setAnalysis(null);
     try {
       setResults(await searchJobs(keyword, locations));
+      setCurrentPage(1);
       setSelected(null);
       setSelectedJobId(null);
     } catch (error) {
@@ -36,6 +43,24 @@ export function JobsPanel() {
       setBusy(false);
     }
   }
+
+  function changeSort(nextKey: SortKey) {
+    if (sortKey === nextKey) {
+      setSortDirection((current) => current === "asc" ? "desc" : "asc");
+    } else {
+      setSortKey(nextKey);
+      setSortDirection("asc");
+    }
+    setCurrentPage(1);
+  }
+
+  const sortedResults = [...results].sort((left, right) => {
+    const comparison = left[sortKey].localeCompare(right[sortKey], "zh-Hant");
+    return sortDirection === "asc" ? comparison : -comparison;
+  });
+  const pageCount = Math.max(1, Math.ceil(sortedResults.length / PAGE_SIZE));
+  const visibleResults = sortedResults.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const sortIndicator = (key: SortKey) => sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : "";
 
   async function importPasted() {
     setBusy(true);
@@ -130,10 +155,17 @@ export function JobsPanel() {
         <div className="table-scroll">
           <table>
             <thead>
-              <tr><th>職位名稱</th><th>工作地點</th><th>工作經驗</th><th>工作待遇</th><th>公司名稱</th><th>操作</th></tr>
+              <tr>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("title")}>職位名稱{sortIndicator("title")}</button></th>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("location")}>工作地點{sortIndicator("location")}</button></th>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("experience")}>工作經驗{sortIndicator("experience")}</button></th>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("salary")}>工作待遇{sortIndicator("salary")}</button></th>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("company")}>公司名稱{sortIndicator("company")}</button></th>
+                <th>操作</th>
+              </tr>
             </thead>
             <tbody>
-              {results.map((job) => (
+              {visibleResults.map((job) => (
                 <tr key={`${job.source}:${job.external_id}`}>
                   <td><a href={job.url} target="_blank" rel="noreferrer">{job.title}</a></td>
                   <td>{job.location || "未提供"}</td>
@@ -149,6 +181,15 @@ export function JobsPanel() {
               ))}
             </tbody>
           </table>
+          {pageCount > 1 && (
+            <nav className="pagination" aria-label="職缺搜尋結果頁碼">
+              <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => page - 1)}>上一頁</button>
+              {Array.from({ length: pageCount }, (_, index) => index + 1).map((page) => (
+                <button className={page === currentPage ? "active-page" : ""} type="button" key={page} onClick={() => setCurrentPage(page)}>{page}</button>
+              ))}
+              <button type="button" disabled={currentPage === pageCount} onClick={() => setCurrentPage((page) => page + 1)}>下一頁</button>
+            </nav>
+          )}
         </div>
       )}
     </section>

@@ -59,6 +59,29 @@ def test_provider_parses_job_links_without_exposing_source_html() -> None:
     assert results[0].url == "https://www.104.com.tw/job/abc123"
 
 
+def test_provider_collects_multiple_search_pages() -> None:
+    requests: list[str] = []
+
+    def fetcher(request, timeout):
+        requests.append(request.full_url)
+        page = "2" if "page=2" in request.full_url else "1"
+        return FakeResponse(f'<a href="/job/{page}">Python 職缺 {page}</a>')
+
+    provider = TaiwanJobBankProvider(
+        "104",
+        "https://example.com/jobs?keyword={keyword}&page={page}",
+        fetcher=fetcher,
+    )
+
+    results = provider.search("Python")
+
+    assert [item.external_id for item in results] == ["1", "2"]
+    assert requests[:2] == [
+        "https://example.com/jobs?keyword=Python&page=1",
+        "https://example.com/jobs?keyword=Python&page=2",
+    ]
+
+
 def test_one_unavailable_source_does_not_hide_other_results() -> None:
     class BrokenProvider:
         def search(self, keyword: str) -> list[JobListing]:

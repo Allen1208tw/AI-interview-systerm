@@ -193,20 +193,28 @@ class TaiwanJobBankProvider:
         self.fetcher = fetcher
 
     def search(self, keyword: str) -> list[JobListing]:
-        url = self.search_url.format(keyword=quote_plus(keyword))
-        request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
-        with self.fetcher(request, timeout=10) as response:
-            html = response.read().decode("utf-8", errors="ignore")
-        parsed = _parse_card_results(html, url, self.source)
-        if parsed:
-            return parsed[:20]
-        parser = _CardParser(url, self.source)
-        parser.feed(html)
-        if not parser.results:
-            fallback = _LinkParser(url, self.source)
-            fallback.feed(html)
-            return fallback.results[:20]
-        return parser.results[:20]
+        all_results: list[JobListing] = []
+        seen: set[str] = set()
+        for page in range(1, 11):
+            url = self.search_url.format(keyword=quote_plus(keyword), page=page)
+            request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
+            with self.fetcher(request, timeout=10) as response:
+                html = response.read().decode("utf-8", errors="ignore")
+            parsed = _parse_card_results(html, url, self.source)
+            if not parsed:
+                parser = _CardParser(url, self.source)
+                parser.feed(html)
+                parsed = parser.results
+            if not parsed:
+                fallback = _LinkParser(url, self.source)
+                fallback.feed(html)
+                parsed = fallback.results
+            new_results = [item for item in parsed if item.external_id not in seen]
+            if not new_results:
+                break
+            all_results.extend(new_results)
+            seen.update(item.external_id for item in new_results)
+        return all_results
 
 
 class MultiSourceJobProvider:
@@ -227,7 +235,7 @@ class MultiSourceJobProvider:
 def default_job_search_provider() -> JobSearchProvider:
     return MultiSourceJobProvider(
         [
-            TaiwanJobBankProvider("104", "https://www.104.com.tw/jobs/search/?keyword={keyword}"),
-            TaiwanJobBankProvider("1111", "https://api.1111.com.tw/search/job?ks={keyword}&page=1"),
+            TaiwanJobBankProvider("104", "https://www.104.com.tw/jobs/search/?keyword={keyword}&page={page}"),
+            TaiwanJobBankProvider("1111", "https://api.1111.com.tw/search/job?ks={keyword}&page={page}"),
         ]
     )
