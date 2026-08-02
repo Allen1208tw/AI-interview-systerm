@@ -89,6 +89,24 @@ def test_provider_collects_multiple_search_pages() -> None:
     ]
 
 
+def test_provider_collects_all_configured_public_result_pages() -> None:
+    requests: list[str] = []
+
+    def fetcher(request, timeout):
+        requests.append(request.full_url)
+        page = request.full_url.rsplit("=", 1)[1]
+        return FakeResponse(f'<a href="/job/{page}">Python job {page}</a>')
+
+    provider = TaiwanJobBankProvider(
+        "1111",
+        "https://example.com/jobs?keyword={keyword}&page={page}",
+        fetcher=fetcher,
+    )
+
+    assert len(provider.search("Python")) == 50
+    assert len(requests) == 50
+
+
 def test_select_enriches_listing_with_job_detail_before_analysis() -> None:
     def fetcher(request, timeout):
         return FakeResponse(

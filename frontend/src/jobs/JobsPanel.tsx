@@ -41,7 +41,7 @@ export function JobsPanel() {
 
   async function submit() {
     setBusy(true);
-    setMessage("");
+    setMessage("正在搜尋 104、1111 等職缺網站資料；完整搜尋可能需要幾分鐘，請勿關閉此頁面。");
     setAnalysis(null);
     try {
       const search = await searchJobs(keyword, locations);
@@ -165,9 +165,9 @@ export function JobsPanel() {
         </span>
       </fieldset>
       <button type="button" disabled={busy || !keyword.trim()} onClick={() => void submit()}>
-        {busy ? "搜尋中…" : "搜尋職缺"}
+        {busy ? "搜尋中，請稍候…" : "搜尋職缺"}
       </button>
-      {message && <p className="notice">{message}</p>}
+      {message && <p className="notice" role="status">{message}</p>}
       <details>
         <summary>貼上職缺內容</summary>
         <label>職缺標題<input value={pastedTitle} onChange={(event) => setPastedTitle(event.target.value)} /></label>

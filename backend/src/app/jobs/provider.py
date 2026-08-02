@@ -283,6 +283,9 @@ def _extract_detail_counts(html: str) -> tuple[str, str]:
 
 
 class TaiwanJobBankProvider:
+    max_pages = 50
+    request_timeout_seconds = 10
+
     def __init__(self, source: str, search_url: str, fetcher=urlopen) -> None:
         self.source = source
         self.search_url = search_url
@@ -291,13 +294,12 @@ class TaiwanJobBankProvider:
     def search(self, keyword: str) -> list[JobListing]:
         all_results: list[JobListing] = []
         seen: set[str] = set()
-        # Continue until the provider returns no new jobs; the upper bound only
-        # prevents a broken endpoint from causing an endless crawl.
-        # Crawl several result pages while keeping a single search responsive.
-        for page in range(1, 51):
+        # Collect every available public result page.  The UI keeps users
+        # informed while this longer-running crawl is in progress.
+        for page in range(1, self.max_pages + 1):
             url = self.search_url.format(keyword=quote_plus(keyword), page=page)
             request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
-            with self.fetcher(request, timeout=10) as response:
+            with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
                 html = response.read().decode("utf-8", errors="ignore")
             parsed = _parse_card_results(html, url, self.source)
             if not parsed:
@@ -318,7 +320,7 @@ class TaiwanJobBankProvider:
     def enrich(self, listing: JobListing) -> JobListing:
         request = Request(listing.url, headers={"User-Agent": "AI-Interview/1.0"})
         try:
-            with self.fetcher(request, timeout=10) as response:
+            with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
                 html = response.read().decode("utf-8", errors="ignore")
             parser = _DetailTextParser()
             parser.feed(html)
