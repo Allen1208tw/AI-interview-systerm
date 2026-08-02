@@ -1,5 +1,6 @@
 import re
 from dataclasses import asdict, dataclass
+from html import unescape
 from html.parser import HTMLParser
 from typing import Protocol
 from urllib.parse import quote_plus, urljoin
@@ -79,6 +80,112 @@ class _LinkParser(HTMLParser):
         self._text = []
 
 
+class _CardParser(HTMLParser):
+    """Parse the public job-card fields used by 1111's search page."""
+
+    def __init__(self, base_url: str, source: str) -> None:
+        super().__init__()
+        self.base_url = base_url
+        self.source = source
+        self.results: list[JobListing] = []
+        self.depth = 0
+        self.card: dict[str, str] | None = None
+        self.capture: str | None = None
+        self.buffer: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        classes = set((attributes.get("class") or "").split())
+        if tag == "div" and "item__job" in classes and self.card is None:
+            self.card = {"external_id": attributes.get("data-eno") or ""}
+            self.depth = 1
+            return
+        if self.card is None:
+            return
+        self.depth += 1
+        href = attributes.get("href") or ""
+        if tag == "a" and "/job/" in href:
+            self.card["url"] = urljoin(self.base_url, href)
+            self.card["title"] = attributes.get("title") or ""
+        if tag == "a" and "company" in classes:
+            self.capture = "company"
+            self.buffer = []
+        elif tag == "span" and "experience" in classes:
+            self.capture = "experience"
+            self.buffer = []
+        elif tag == "span" and attributes.get("data-after"):
+            self.card.setdefault("salary", attributes["data-after"] or "")
+        elif tag in {"span", "div"} and ("area" in classes or "location" in classes):
+            self.capture = "location"
+            self.buffer = []
+
+    def handle_data(self, data: str) -> None:
+        if self.capture is not None:
+            self.buffer.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.card is None:
+            return
+        if self.capture is not None and tag in {"a", "span", "div"}:
+            value = " ".join("".join(self.buffer).split())
+            if value:
+                self.card[self.capture] = value
+            self.capture = None
+            self.buffer = []
+        self.depth -= 1
+        if self.depth == 0:
+            url = self.card.get("url", "")
+            title = self.card.get("title", "")
+            if title and url:
+                self.results.append(
+                    JobListing(
+                        source=self.source,
+                        external_id=self.card.get("external_id") or url.rstrip("/").split("/")[-1],
+                        title=title,
+                        company=self.card.get("company", ""),
+                        location=self.card.get("location", ""),
+                        experience=self.card.get("experience", ""),
+                        salary=self.card.get("salary", ""),
+                        summary="",
+                        url=url,
+                    )
+                )
+            self.card = None
+
+
+def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListing]:
+    cards = re.findall(
+        r'<div class="item__job\b.*?(?=<div class="item__job\b|$)', html, re.S
+    )
+    results: list[JobListing] = []
+    for card in cards:
+        job = re.search(r'data-eno="([^"]+)"', card)
+        title = re.search(r'href="(/job/[^"?]+)"[^>]*title="([^"]+)"', card)
+        if not title:
+            continue
+        company = re.search(r'class="company organ"[^>]*>(.*?)</a>', card, re.S)
+        experience = re.search(r'data-before="([^"]+)"[^>]*class="experience', card)
+        location = re.search(r'class="other".*?data-after="([^"]+)"', card, re.S)
+        salary = re.search(r'((?:月薪|年薪|時薪|薪資|面議)[^"<]{0,60})', card)
+        def clean(value: str) -> str:
+            return " ".join(re.sub(r"<[^>]+>", " ", unescape(value)).split())
+        url = urljoin(base_url, title.group(1))
+        results.append(
+            JobListing(
+                source=source,
+                external_id=(job.group(1) if job else url.rstrip("/").split("/")[-1]),
+                title=clean(title.group(2)),
+                company=clean(company.group(1)) if company else "",
+                location=clean(location.group(1)) if location else "",
+                experience=clean(experience.group(1)) if experience else "",
+                salary=clean(salary.group(1)) if salary else "",
+                summary="",
+                url=url,
+            )
+        )
+    return results
+
+
 class TaiwanJobBankProvider:
     def __init__(self, source: str, search_url: str, fetcher=urlopen) -> None:
         self.source = source
@@ -90,8 +197,15 @@ class TaiwanJobBankProvider:
         request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
         with self.fetcher(request, timeout=10) as response:
             html = response.read().decode("utf-8", errors="ignore")
-        parser = _LinkParser(url, self.source)
+        parsed = _parse_card_results(html, url, self.source)
+        if parsed:
+            return parsed[:20]
+        parser = _CardParser(url, self.source)
         parser.feed(html)
+        if not parser.results:
+            fallback = _LinkParser(url, self.source)
+            fallback.feed(html)
+            return fallback.results[:20]
         return parser.results[:20]
 
 
