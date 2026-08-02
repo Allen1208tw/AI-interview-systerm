@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { listVersions } from "../documents/api";
-import { analyseJob, importJob, searchJobs, selectJob, type JobListing } from "./api";
+import { analyseJob, importJob, loadJobDetails, searchJobs, selectJob, type JobListing } from "./api";
 
 const TAIWAN_LOCATIONS = [
   "台北市", "新北市", "桃園市", "台中市", "台南市", "高雄市", "新竹市", "新竹縣",
@@ -11,6 +11,7 @@ const TAIWAN_LOCATIONS = [
 
 type SortKey = "title" | "location" | "experience" | "salary" | "company";
 const PAGE_SIZE = 10;
+const jobKey = (job: JobListing) => `${job.source}:${job.external_id}`;
 
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
@@ -34,17 +35,23 @@ export function JobsPanel() {
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [currentPage, setCurrentPage] = useState(1);
   const [hasResumeVersion, setHasResumeVersion] = useState(false);
+  const [detailStatus, setDetailStatus] = useState<Record<string, "loading" | "loaded" | "failed">>({});
+  const requestedDetails = useRef(new Set<string>());
+  const detailGeneration = useRef(0);
 
   useEffect(() => {
     void listVersions("resume").then((versions) => setHasResumeVersion(versions.length > 0));
   }, []);
 
   async function submit() {
+    detailGeneration.current += 1;
     setBusy(true);
     setMessage("正在搜尋 1111 職缺資料；完整搜尋可能需要幾分鐘，請勿關閉此頁面。");
     setAnalysis(null);
     try {
       const search = await searchJobs(keyword, locations);
+      requestedDetails.current.clear();
+      setDetailStatus({});
       setResults(search.results);
       const unavailable = Object.entries(search.source_status)
         .filter(([, status]) => status !== "ok")
@@ -70,13 +77,53 @@ export function JobsPanel() {
     setCurrentPage(1);
   }
 
-  const sortedResults = [...results].sort((left, right) => {
+  const sortedResults = useMemo(() => [...results].sort((left, right) => {
     const comparison = left[sortKey].localeCompare(right[sortKey], "zh-Hant");
     return sortDirection === "asc" ? comparison : -comparison;
-  });
+  }), [results, sortDirection, sortKey]);
   const pageCount = Math.max(1, Math.ceil(sortedResults.length / PAGE_SIZE));
-  const visibleResults = sortedResults.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const visibleResults = useMemo(
+    () => sortedResults.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+    [currentPage, sortedResults],
+  );
   const sortIndicator = (key: SortKey) => sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : "";
+
+  useEffect(() => {
+    const pending = visibleResults.filter((job) => (
+      job.source === "1111" && !requestedDetails.current.has(jobKey(job))
+    ));
+    if (pending.length === 0) return;
+    const generation = detailGeneration.current;
+    for (const job of pending) requestedDetails.current.add(jobKey(job));
+    setDetailStatus((current) => ({
+      ...current,
+      ...Object.fromEntries(pending.map((job) => [jobKey(job), "loading"])),
+    }));
+    void loadJobDetails(pending).then((details) => {
+      if (generation !== detailGeneration.current) return;
+      const detailByKey = new Map(details.map((job) => [jobKey(job), job]));
+      setResults((current) => current.map((job) => {
+        const detailed = detailByKey.get(jobKey(job));
+        return detailed?.applicant_count_kind === "detail_exact" ? detailed : job;
+      }));
+      setDetailStatus((current) => ({
+        ...current,
+        ...Object.fromEntries(pending.map((job) => {
+          const detailed = detailByKey.get(jobKey(job));
+          return [
+            jobKey(job),
+            detailed?.applicant_count_kind === "detail_exact" ? "loaded" : "failed",
+          ];
+        })),
+      }));
+    }).catch(() => {
+      if (generation !== detailGeneration.current) return;
+      setDetailStatus((current) => ({
+        ...current,
+        ...Object.fromEntries(pending.map((job) => [jobKey(job), "failed"])),
+      }));
+    });
+  }, [visibleResults]);
 
   async function importPasted() {
     setBusy(true);
@@ -226,7 +273,13 @@ export function JobsPanel() {
                   <td>{job.experience || "未提供"}</td>
                   <td>{job.salary || "未提供"}</td>
                   <td>{job.company || "未提供"}</td>
-                  <td>{job.applicant_count || "未提供"}</td>
+                  <td>{job.source !== "1111"
+                    ? (job.applicant_count || "未提供")
+                    : detailStatus[jobKey(job)] === "loaded"
+                      ? (job.applicant_count || "未提供")
+                      : detailStatus[jobKey(job)] === "failed"
+                        ? `${job.applicant_count || "未提供"}（搜尋頁區間）`
+                        : "查詢精確人數中…"}</td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
                     <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion} onClick={() => void analyseSelected()}>開始分析</button>

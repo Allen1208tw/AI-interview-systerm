@@ -1,6 +1,8 @@
 import json
 import re
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 
 from sqlalchemy import select
 
@@ -82,6 +84,30 @@ class JobSearchService:
             db.add(selected)
             db.flush()
             return {"id": selected.id, **listing.serialise()}
+
+    def details(
+        self, token: str | None, listings: list[JobListing]
+    ) -> list[JobListing]:
+        try:
+            self.auth.authenticate(token)
+        except AuthError as error:
+            raise JobSearchError(error.status_code, error.detail) from error
+        enrich = getattr(self.provider, "enrich", None)
+        if enrich is None or not listings:
+            return listings
+
+        def load_detail(listing: JobListing) -> JobListing:
+            try:
+                return enrich(listing)
+            except Exception:
+                return replace(
+                    listing,
+                    applicant_count="",
+                    applicant_count_kind="unavailable",
+                )
+
+        with ThreadPoolExecutor(max_workers=min(5, len(listings))) as executor:
+            return list(executor.map(load_detail, listings))
 
     def analyse(
         self, token: str | None, selected_job_id: int, resume_version_id: int

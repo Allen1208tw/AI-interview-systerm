@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, replace
 from html import unescape
 from html.parser import HTMLParser
 from typing import Protocol
-from urllib.parse import quote_plus, urljoin
+from urllib.parse import quote_plus, urljoin, urlparse
 from urllib.request import Request, urlopen
 
 
@@ -22,6 +22,7 @@ class JobListing:
     updated_at: str = ""
     headcount: str = ""
     applicant_count: str = ""
+    applicant_count_kind: str = "unavailable"
 
     def serialise(self) -> dict[str, str]:
         return asdict(self)
@@ -212,6 +213,9 @@ class _CardParser(HTMLParser):
             url = self.card.get("url", "")
             title = self.card.get("title", "")
             if title and url:
+                applicant_count = _extract_labelled_count(
+                    " ".join(self.card_text), "應徵人數"
+                )
                 self.results.append(
                     JobListing(
                         source=self.source,
@@ -223,8 +227,9 @@ class _CardParser(HTMLParser):
                         salary=self.card.get("salary", ""),
                         summary="",
                         url=url,
-                        applicant_count=_extract_labelled_count(
-                            " ".join(self.card_text), "應徵人數"
+                        applicant_count=applicant_count,
+                        applicant_count_kind=(
+                            "search_range" if applicant_count else "unavailable"
                         ),
                     )
                 )
@@ -250,6 +255,7 @@ def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListin
             return " ".join(re.sub(r"<[^>]+>", " ", unescape(value)).split())
         url = urljoin(base_url, title.group(1))
         card_text = clean(card)
+        applicant_count = _extract_labelled_count(card_text, "應徵人數")
         results.append(
             JobListing(
                 source=source,
@@ -262,7 +268,10 @@ def _parse_card_results(html: str, base_url: str, source: str) -> list[JobListin
                 summary="",
                 url=url,
                 headcount=_extract_labelled_count(card_text, "需求人數"),
-                applicant_count=_extract_labelled_count(card_text, "應徵人數"),
+                applicant_count=applicant_count,
+                applicant_count_kind=(
+                    "search_range" if applicant_count else "unavailable"
+                ),
             )
         )
     return results
@@ -288,6 +297,22 @@ def _extract_detail_counts(html: str) -> tuple[str, str]:
     parser = _HeadingValueParser()
     parser.feed(html)
     return parser.values.get("headcount", ""), parser.values.get("applicant_count", "")
+
+
+def _is_allowed_1111_job_url(url: str) -> bool:
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname in {"www.1111.com.tw", "api.1111.com.tw"}
+        and parsed.username is None
+        and parsed.password is None
+        and port in {None, 443}
+        and re.fullmatch(r"/job/[A-Za-z0-9_-]+/?", parsed.path) is not None
+    )
 
 
 class TaiwanJobBankProvider:
@@ -329,6 +354,10 @@ class TaiwanJobBankProvider:
         return all_results
 
     def enrich(self, listing: JobListing) -> JobListing:
+        if self.source == "1111" and not _is_allowed_1111_job_url(listing.url):
+            return replace(
+                listing, applicant_count="", applicant_count_kind="unavailable"
+            )
         request = Request(listing.url, headers={"User-Agent": "AI-Interview/1.0"})
         try:
             with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
@@ -336,15 +365,24 @@ class TaiwanJobBankProvider:
             parser = _DetailTextParser()
             parser.feed(html)
             detail = " ".join(parser.parts)
+            if "安全驗證失敗" in detail:
+                return replace(
+                    listing, applicant_count="", applicant_count_kind="unavailable"
+                )
             headcount, applicant_count = _extract_detail_counts(html)
             return replace(
                 listing,
                 summary=detail[:16000] if detail else listing.summary,
                 headcount=headcount or listing.headcount,
-                applicant_count=applicant_count or listing.applicant_count,
+                applicant_count=applicant_count,
+                applicant_count_kind=(
+                    "detail_exact" if applicant_count else "unavailable"
+                ),
             )
         except Exception:
-            return listing
+            return replace(
+                listing, applicant_count="", applicant_count_kind="unavailable"
+            )
 
 
 class MultiSourceJobProvider:

@@ -10,6 +10,7 @@ export type JobListing = {
   summary: string;
   url: string;
   applicant_count?: string;
+  applicant_count_kind?: "search_range" | "detail_exact" | "unavailable";
 };
 
 export async function searchJobs(keyword: string, locations: string[]): Promise<{ results: JobListing[]; source_status: Record<string, string> }> {
@@ -22,6 +23,18 @@ export async function searchJobs(keyword: string, locations: string[]): Promise<
   const body = (await response.json()) as { detail?: string; results?: JobListing[]; source_status?: Record<string, string> };
   if (!response.ok) throw new Error(body.detail ?? "職缺搜尋失敗");
   return { results: body.results ?? [], source_status: body.source_status ?? {} };
+}
+
+export async function loadJobDetails(jobs: JobListing[]): Promise<JobListing[]> {
+  const response = await fetch("/api/v1/jobs/details", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ jobs }),
+  });
+  const body = (await response.json()) as { detail?: string; results?: JobListing[] };
+  if (!response.ok) throw new Error(body.detail ?? "職缺詳情讀取失敗");
+  return body.results ?? [];
 }
 
 export async function importJob(job: Pick<JobListing, "title" | "url"> & { content: string }): Promise<JobListing> {

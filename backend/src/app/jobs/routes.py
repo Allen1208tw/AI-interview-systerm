@@ -34,6 +34,11 @@ class JobSelectRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
     headcount: str = ""
     applicant_count: str = ""
+    applicant_count_kind: str = "unavailable"
+
+
+class JobDetailsRequest(BaseModel):
+    jobs: list[JobSelectRequest] = Field(min_length=1, max_length=10)
 
 
 class JobAnalyseRequest(BaseModel):
@@ -95,6 +100,19 @@ def create_jobs_router(
             )
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error
+
+    @router.post("/details")
+    def details(
+        payload: JobDetailsRequest, session: str | None = Cookie(default=None)
+    ) -> dict[str, object]:
+        try:
+            results = JobSearchService(auth_provider(), job_provider).details(
+                session,
+                [JobListing(**job.model_dump()) for job in payload.jobs],
+            )
+        except JobSearchError as error:
+            raise HTTPException(error.status_code, detail=error.detail) from error
+        return {"results": [item.serialise() for item in results]}
 
     @router.post("/analyze")
     def analyse(

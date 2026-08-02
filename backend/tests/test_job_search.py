@@ -10,6 +10,7 @@ from app.jobs.provider import (
     TaiwanJobBankProvider,
     _extract_detail_counts,
     _extract_count,
+    _is_allowed_1111_job_url,
 )
 from app.jobs.service import _complete_assessment
 from app.main import create_app
@@ -157,6 +158,115 @@ def test_provider_extracts_counts_from_detail_heading_and_span() -> None:
     """
 
     assert _extract_detail_counts(html) == ("2 人", "0-10 人")
+
+
+def test_provider_does_not_treat_security_verification_as_job_detail() -> None:
+    provider = TaiwanJobBankProvider(
+        "1111",
+        "https://example.com/jobs?keyword={keyword}",
+        fetcher=lambda request, timeout: FakeResponse(
+            "<html><body>Loading... 安全驗證失敗，請重整頁面重試。</body></html>"
+        ),
+    )
+    listing = JobListing(
+        "1111",
+        "132778552",
+        "Test job",
+        "Test company",
+        "Taipei",
+        "",
+        "",
+        "",
+        "https://www.1111.com.tw/job/132778552/",
+        applicant_count="0-10 人",
+    )
+
+    enriched = provider.enrich(listing)
+
+    assert enriched.applicant_count == ""
+    assert enriched.applicant_count_kind == "unavailable"
+    assert enriched.summary == ""
+
+
+def test_provider_rejects_non_1111_detail_url_without_fetching() -> None:
+    fetched = False
+
+    def fetcher(request: object, timeout: int) -> FakeResponse:
+        nonlocal fetched
+        fetched = True
+        return FakeResponse("")
+
+    provider = TaiwanJobBankProvider(
+        "1111",
+        "https://api.1111.com.tw/search/job?ks={keyword}&page={page}",
+        fetcher=fetcher,
+    )
+    listing = JobListing(
+        "1111", "unsafe", "Unsafe", "", "", "", "", "", "http://127.0.0.1/"
+    )
+
+    enriched = provider.enrich(listing)
+
+    assert not fetched
+    assert enriched.applicant_count_kind == "unavailable"
+    assert not _is_allowed_1111_job_url(listing.url)
+
+
+def test_provider_marks_missing_detail_count_as_unavailable() -> None:
+    provider = TaiwanJobBankProvider(
+        "1111",
+        "https://api.1111.com.tw/search/job?ks={keyword}&page={page}",
+        fetcher=lambda request, timeout: FakeResponse(
+            "<html><body><h1>Test job</h1><p>Job description</p></body></html>"
+        ),
+    )
+    listing = JobListing(
+        "1111",
+        "132778552",
+        "Test job",
+        "Test company",
+        "Taipei",
+        "",
+        "",
+        "",
+        "https://www.1111.com.tw/job/132778552/",
+        applicant_count="0-10 人",
+        applicant_count_kind="search_range",
+    )
+
+    enriched = provider.enrich(listing)
+
+    assert enriched.applicant_count == ""
+    assert enriched.applicant_count_kind == "unavailable"
+
+
+def test_provider_marks_fetch_failure_as_unavailable() -> None:
+    def broken_fetcher(request: object, timeout: int) -> FakeResponse:
+        raise TimeoutError
+
+    provider = TaiwanJobBankProvider(
+        "1111",
+        "https://api.1111.com.tw/search/job?ks={keyword}&page={page}",
+        fetcher=broken_fetcher,
+    )
+    listing = JobListing(
+        "1111",
+        "132778552",
+        "Test job",
+        "Test company",
+        "Taipei",
+        "",
+        "",
+        "",
+        "https://www.1111.com.tw/job/132778552/",
+        applicant_count="0-10 人",
+        applicant_count_kind="search_range",
+    )
+
+    enriched = provider.enrich(listing)
+
+    assert enriched.applicant_count == ""
+    assert enriched.applicant_count_kind == "unavailable"
 
 
 def test_one_unavailable_source_does_not_hide_other_results() -> None:
@@ -503,3 +613,65 @@ def test_empty_ai_assessment_fields_are_completed_with_actionable_guidance() -> 
     assert result["improvement_suggestions"]
     assert "學士" in str(result["education_assessment"])
     assert "TOEIC" in str(result["language_assessment"])
+
+
+def test_member_can_replace_search_range_with_precise_detail_applicant_count() -> None:
+    class PreciseDetailProvider:
+        def search(self, keyword: str) -> list[JobListing]:
+            return []
+
+        def enrich(self, listing: JobListing) -> JobListing:
+            return JobListing(
+                **{
+                    **listing.serialise(),
+                    "applicant_count": "1 ~ 5 人",
+                    "applicant_count_kind": "detail_exact",
+                }
+            )
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=PreciseDetailProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "detail@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "detail@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "detail@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        response = client.post(
+            "/api/v1/jobs/details",
+            json={
+                "jobs": [
+                    {
+                        "source": "1111",
+                        "external_id": "132778552",
+                        "title": "Test job",
+                        "company": "Test company",
+                        "location": "Taipei",
+                        "experience": "",
+                        "salary": "",
+                        "summary": "",
+                        "url": "https://www.1111.com.tw/job/132778552/",
+                        "applicant_count": "0-10 人",
+                        "applicant_count_kind": "search_range",
+                    }
+                ]
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["results"][0]["applicant_count"] == "1 ~ 5 人"
+    assert response.json()["results"][0]["applicant_count_kind"] == "detail_exact"
