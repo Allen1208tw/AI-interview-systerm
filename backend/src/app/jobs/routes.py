@@ -32,6 +32,8 @@ class JobSelectRequest(BaseModel):
     salary: str = ""
     summary: str = ""
     url: str = Field(min_length=1, max_length=2048)
+    headcount: str = ""
+    applicant_count: str = ""
 
 
 class JobAnalyseRequest(BaseModel):
