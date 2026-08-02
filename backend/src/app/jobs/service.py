@@ -95,6 +95,10 @@ class JobSearchService:
             if job is None or resume is None:
                 raise JobSearchError(404, "找不到選定職缺或履歷版本")
             required = _terms(job.summary)
+            if not required:
+                required = _terms(
+                    " ".join([job.title, job.company, job.location, job.experience, job.salary])
+                )
             available = _terms(resume.parsed_text)
             matched = sorted(required & available)
             missing = sorted(required - available)

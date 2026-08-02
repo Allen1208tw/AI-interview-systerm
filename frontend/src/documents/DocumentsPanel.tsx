@@ -118,7 +118,7 @@ export function DocumentsPanel() {
       {versions.map((version) => (
         <article className="document-version" key={version.id}>
           <strong>第 {version.version} 版</strong>
-          <span>信心 {version.confidence}%</span>
+          <span>文件解析信心度 {version.confidence}%</span>
           {version.needs_review && <span className="error">需要人工確認</span>}
           {kind === "resume" && <h3>履歷預覽</h3>}
           <details open={kind === "resume"}>
