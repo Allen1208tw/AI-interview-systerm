@@ -9,7 +9,6 @@ export type JobListing = {
   salary: string;
   summary: string;
   url: string;
-  headcount?: string;
   applicant_count?: string;
 };
 
