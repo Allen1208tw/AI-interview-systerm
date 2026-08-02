@@ -255,9 +255,12 @@ def _complete_assessment(
     result["improvement_suggestions"] = suggestions
     result["education_assessment"] = education
     result["language_assessment"] = language
-    result.setdefault("education_evidence", education_terms)
-    result.setdefault("language_evidence", language_terms)
-    result.setdefault("job_requirement_evidence", sorted(_skill_terms(job_text)))
+    if not _string_list(result.get("education_evidence")):
+        result["education_evidence"] = education_terms
+    if not _string_list(result.get("language_evidence")):
+        result["language_evidence"] = language_terms
+    if not _string_list(result.get("job_requirement_evidence")):
+        result["job_requirement_evidence"] = sorted(_skill_terms(job_text))
     return result
 
 

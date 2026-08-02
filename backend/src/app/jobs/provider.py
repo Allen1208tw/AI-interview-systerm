@@ -219,7 +219,7 @@ class TaiwanJobBankProvider:
         # Continue until the provider returns no new jobs; the upper bound only
         # prevents a broken endpoint from causing an endless crawl.
         # Crawl several result pages while keeping a single search responsive.
-        for page in range(1, 6):
+        for page in range(1, 51):
             url = self.search_url.format(keyword=quote_plus(keyword), page=page)
             request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
             with self.fetcher(request, timeout=10) as response:

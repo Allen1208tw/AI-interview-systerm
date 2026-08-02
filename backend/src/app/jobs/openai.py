@@ -93,7 +93,7 @@ def _normalise(value: object) -> dict[str, object]:
     if not isinstance(value, dict):
         raise OpenAIAnalysisError("OpenAI 回傳的分析不是 JSON 物件")
     return {
-        "score": max(0, min(100, int(value.get("score", 0)))),
+        "score": _safe_score(value.get("score", 0)),
         "matched_terms": [str(item) for item in value.get("matched_terms", [])],
         "missing_terms": [str(item) for item in value.get("missing_terms", [])],
         "resume_skills": [str(item) for item in value.get("resume_skills", [])],
@@ -108,3 +108,10 @@ def _normalise(value: object) -> dict[str, object]:
             str(item) for item in value.get("job_requirement_evidence", [])
         ],
     }
+
+
+def _safe_score(value: object) -> int:
+    try:
+        return max(0, min(100, int(float(str(value)))))
+    except (TypeError, ValueError):
+        raise OpenAIAnalysisError("OpenAI 回傳的匹配度格式無法解析") from None
