@@ -118,6 +118,16 @@ class JobSearchService:
                     )
                 except OpenAIAnalysisError as error:
                     raise JobSearchError(503, str(error)) from error
+                result = _complete_assessment(
+                    result,
+                    resume.parsed_text,
+                    "\n".join(
+                        [
+                            job.title, job.company, job.location,
+                            job.experience, job.salary, job.summary,
+                        ]
+                    ),
+                )
                 analysis = JobAnalysis(
                     user_id=user.id, selected_job_id=job.id, resume_version_id=resume.id,
                     score=int(str(result["score"])),
@@ -143,6 +153,14 @@ class JobSearchService:
             available = _skill_terms(resume.parsed_text) or _terms(resume.parsed_text)
             matched = sorted(required & available)
             missing = sorted(required - available)
+            education_terms = re.findall(
+                r"(?:博士|碩士|學士|大學|學院|科系|畢業)", resume.parsed_text
+            )
+            language_terms = re.findall(
+                r"(?:TOEIC|IELTS|TOEFL|多益|雅思|托福|英文|英語|日文|日語|韓文|外語)",
+                resume.parsed_text,
+                re.I,
+            )
             score = round(len(matched) * 100 / len(required)) if required else 0
             analysis = JobAnalysis(
                 user_id=user.id,
@@ -174,6 +192,9 @@ class JobSearchService:
                 ],
                 "education_assessment": "請在履歷中清楚標示學位、科系與畢業年份。",
                 "language_assessment": "請在履歷中標示外語能力、檢定成績或實際使用情境。",
+                "education_evidence": education_terms,
+                "language_evidence": language_terms,
+                "job_requirement_evidence": sorted(required),
             }
 
 
@@ -193,3 +214,52 @@ def _skill_terms(text: str) -> set[str]:
     )
     lowered = text.lower()
     return {skill for skill in catalog if skill in lowered}
+
+
+def _complete_assessment(
+    result: dict[str, object], resume_text: str, job_text: str
+) -> dict[str, object]:
+    missing = _string_list(result.get("missing_terms", []))
+    suggestions = _string_list(result.get("improvement_suggestions", []))
+    if not suggestions:
+        suggestions = [
+            "在履歷新增與職缺相關的專案成果，具體寫出使用工具、負責範圍與量化結果。"
+        ]
+        suggestions.extend(
+            f"補強技能：{term}，並在履歷加入實作經驗或作品連結。"
+            for term in missing[:2]
+        )
+    education_terms = re.findall(
+        r"(?:博士|碩士|學士|大學|學院|科系|畢業)[^\s，。；;]{0,20}", resume_text
+    )
+    language_terms = re.findall(
+        r"(?:TOEIC|IELTS|TOEFL|多益|雅思|托福|英文|英語|日文|日語|韓文|外語)"
+        r"[^\s，。；;]{0,20}",
+        resume_text,
+        re.I,
+    )
+    education = str(result.get("education_assessment", "")).strip()
+    language = str(result.get("language_assessment", "")).strip()
+    if not education or education in {"未提供足夠學歷資訊", "未提供"}:
+        education = (
+            f"履歷已提供：{'、'.join(education_terms)}。請確認學歷與職缺要求的關聯。"
+            if education_terms
+            else "履歷未提供可辨識的學歷背景；請補上最高學歷、科系、畢業年份及相關課程。"
+        )
+    if not language or language in {"未提供足夠外語資訊", "未提供"}:
+        language = (
+            f"履歷已提供：{'、'.join(language_terms)}。請補上程度、檢定分數與實際使用情境。"
+            if language_terms
+            else "履歷未提供可辨識的外語能力；請補上語言、程度、檢定成績或工作使用經驗。"
+        )
+    result["improvement_suggestions"] = suggestions
+    result["education_assessment"] = education
+    result["language_assessment"] = language
+    result.setdefault("education_evidence", education_terms)
+    result.setdefault("language_evidence", language_terms)
+    result.setdefault("job_requirement_evidence", sorted(_skill_terms(job_text)))
+    return result
+
+
+def _string_list(value: object) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []

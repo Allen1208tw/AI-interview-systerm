@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.auth.service import Mailer
 from app.jobs.provider import JobListing, MultiSourceJobProvider, TaiwanJobBankProvider
+from app.jobs.service import _complete_assessment
 from app.main import create_app
 
 
@@ -427,3 +428,15 @@ def test_analysis_boundary_receives_complete_resume_and_job() -> None:
     assert "3 年" in captured["job"]
     assert response.json()["score"] == 88
     assert response.json()["explanation"] == "履歷具備 Python，缺少 Kubernetes。"
+
+
+def test_empty_ai_assessment_fields_are_completed_with_actionable_guidance() -> None:
+    result = _complete_assessment(
+        {"missing_terms": ["Kubernetes"]},
+        "Python 開發者，學士，英文 TOEIC 800",
+        "Python 工程師 Kubernetes",
+    )
+
+    assert result["improvement_suggestions"]
+    assert "學士" in str(result["education_assessment"])
+    assert "TOEIC" in str(result["language_assessment"])

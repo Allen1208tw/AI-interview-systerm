@@ -27,6 +27,8 @@ class OpenAIResumeAnalyzer:
 "resume_skills": ["履歷技能"], "required_skills": ["職缺要求技能"],
 "explanation": "繁體中文詳細說明", "improvement_suggestions": ["具體可執行建議"],
 "education_assessment": "學歷背景與職缺要求的評估", "language_assessment": "外語能力評估"}}
+同時提供 education_evidence、language_evidence、job_requirement_evidence 三個陣列，
+每項放入從履歷或職缺原文找到的短句；找不到時必須回傳空陣列，不可捏造。
 
 履歷：
 {resume[:20000]}
@@ -100,4 +102,9 @@ def _normalise(value: object) -> dict[str, object]:
         "improvement_suggestions": [str(item) for item in value.get("improvement_suggestions", [])],
         "education_assessment": str(value.get("education_assessment", "未提供足夠學歷資訊")),
         "language_assessment": str(value.get("language_assessment", "未提供足夠外語資訊")),
+        "education_evidence": [str(item) for item in value.get("education_evidence", [])],
+        "language_evidence": [str(item) for item in value.get("language_evidence", [])],
+        "job_requirement_evidence": [
+            str(item) for item in value.get("job_requirement_evidence", [])
+        ],
     }

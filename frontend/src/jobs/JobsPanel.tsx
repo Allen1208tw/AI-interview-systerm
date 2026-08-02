@@ -25,6 +25,7 @@ export function JobsPanel() {
     score: number; matched_terms: string[]; missing_terms: string[];
     resume_skills: string[]; required_skills: string[]; explanation: string;
     improvement_suggestions: string[]; education_assessment: string; language_assessment: string;
+    education_evidence: string[]; language_evidence: string[]; job_requirement_evidence: string[];
   } | null>(null);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
@@ -181,7 +182,10 @@ export function JobsPanel() {
               <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
               <tr><th>具體改善建議</th><td><ul className="analysis-list">{analysis.improvement_suggestions.map((item) => <li key={item}>{item}</li>)}</ul></td></tr>
               <tr><th>學歷背景評估</th><td>{analysis.education_assessment}</td></tr>
+              <tr><th>學歷依據</th><td>{analysis.education_evidence.join("、") || "未從履歷原文辨識到學歷資訊"}</td></tr>
               <tr><th>外語能力評估</th><td>{analysis.language_assessment}</td></tr>
+              <tr><th>外語依據</th><td>{analysis.language_evidence.join("、") || "未從履歷原文辨識到外語資訊"}</td></tr>
+              <tr><th>職缺要求依據</th><td>{analysis.job_requirement_evidence.join("、") || "未從職缺原文辨識到技能要求"}</td></tr>
               <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
             </tbody>
           </table>
