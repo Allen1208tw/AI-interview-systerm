@@ -20,7 +20,7 @@ export function JobsPanel() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
-  const [analysis, setAnalysis] = useState<number | null>(null);
+  const [analysis, setAnalysis] = useState<{ score: number; matched_terms: string[]; missing_terms: string[] } | null>(null);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
   const [pastedContent, setPastedContent] = useState("");
@@ -103,7 +103,7 @@ export function JobsPanel() {
       const versions = await listVersions("resume");
       if (versions.length === 0) throw new Error("請先上傳履歷");
       const result = await analyseJob(selectedJobId, versions[0].id);
-      setAnalysis(result.score);
+      setAnalysis(result);
       setMessage(`符合項目：${result.matched_terms.join(", ") || "無"}；待補強：${result.missing_terms.join(", ") || "無"}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "履歷分析失敗");
@@ -175,7 +175,7 @@ export function JobsPanel() {
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
                     <button type="button" disabled={selected !== job.external_id || busy} onClick={() => void analyseSelected()}>開始分析</button>
-                    {analysis !== null && selected === job.external_id && <span>{analysis}%</span>}
+                    {analysis !== null && selected === job.external_id && <span>{analysis.score}%</span>}
                   </td>
                 </tr>
               ))}
@@ -191,6 +191,20 @@ export function JobsPanel() {
             </nav>
           )}
         </div>
+      )}
+      {analysis !== null && (
+        <section className="analysis-panel" aria-label="履歷匹配度分析">
+          <h3>履歷匹配度分析</h3>
+          <p className="analysis-score">匹配度：{analysis.score}%</p>
+          <table>
+            <thead><tr><th>分析項目</th><th>詳細說明</th></tr></thead>
+            <tbody>
+              <tr><th>符合條件</th><td>{analysis.matched_terms.join("、") || "目前沒有偵測到明確符合項目"}</td></tr>
+              <tr><th>待補強條件</th><td>{analysis.missing_terms.join("、") || "目前沒有偵測到待補強項目"}</td></tr>
+              <tr><th>建議</th><td>請優先補強待補強條件，並在履歷中以具體專案或成果描述相關經驗。</td></tr>
+            </tbody>
+          </table>
+        </section>
       )}
     </section>
   );

@@ -195,7 +195,9 @@ class TaiwanJobBankProvider:
     def search(self, keyword: str) -> list[JobListing]:
         all_results: list[JobListing] = []
         seen: set[str] = set()
-        for page in range(1, 11):
+        # Continue until the provider returns no new jobs; the upper bound only
+        # prevents a broken endpoint from causing an endless crawl.
+        for page in range(1, 101):
             url = self.search_url.format(keyword=quote_plus(keyword), page=page)
             request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
             with self.fetcher(request, timeout=10) as response:

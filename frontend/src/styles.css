@@ -174,6 +174,31 @@ button:disabled {
   background: #0f3f91;
 }
 
+.document-preview {
+  max-height: 24rem;
+  margin: 0.75rem 0;
+  padding: 1rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.analysis-panel {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d9e1ec;
+}
+
+.analysis-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #087443;
+}
+
 @media (max-width: 40rem) {
   .member-row {
     grid-template-columns: 1fr;

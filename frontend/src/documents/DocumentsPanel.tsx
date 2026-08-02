@@ -120,7 +120,11 @@ export function DocumentsPanel() {
           <strong>第 {version.version} 版</strong>
           <span>信心 {version.confidence}%</span>
           {version.needs_review && <span className="error">需要人工確認</span>}
-          <p>{version.parsed_text}</p>
+          {kind === "resume" && <h3>履歷預覽</h3>}
+          <details open={kind === "resume"}>
+            <summary>查看解析後內容</summary>
+            <pre className="document-preview">{version.parsed_text}</pre>
+          </details>
           {!version.confirmed && <button type="button" onClick={() => void confirm(version.id)}>確認此版本</button>}
           <button type="button" onClick={() => void reparse(version.id)}>重新解析</button>
           <button type="button" className="text-button" onClick={() => void remove(version.id)}>刪除</button>
