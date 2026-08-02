@@ -1,5 +1,12 @@
 from app.auth.service import AuthError, AuthService
-from .models import SelectedJob
+import json
+import re
+
+from sqlalchemy import select
+
+from app.documents.models import DocumentVersion
+
+from .models import JobAnalysis, SelectedJob
 
 from .provider import JobListing, JobSearchProvider
 
@@ -50,3 +57,57 @@ class JobSearchService:
             db.add(selected)
             db.flush()
             return {"id": selected.id, **listing.serialise()}
+
+    def analyse(
+        self, token: str | None, selected_job_id: int, resume_version_id: int
+    ) -> dict[str, object]:
+        try:
+            user = self.auth.authenticate(token)
+        except AuthError as error:
+            raise JobSearchError(error.status_code, error.detail) from error
+        with self.auth.sessions.begin() as db:
+            job = db.scalar(
+                select(SelectedJob).where(
+                    SelectedJob.id == selected_job_id, SelectedJob.user_id == user.id
+                )
+            )
+            resume = db.scalar(
+                select(DocumentVersion).where(
+                    DocumentVersion.id == resume_version_id,
+                    DocumentVersion.user_id == user.id,
+                    DocumentVersion.kind == "resume",
+                )
+            )
+            if job is None or resume is None:
+                raise JobSearchError(404, "找不到選定職缺或履歷版本")
+            required = _terms(job.summary)
+            available = _terms(resume.parsed_text)
+            matched = sorted(required & available)
+            missing = sorted(required - available)
+            score = round(len(matched) * 100 / len(required)) if required else 0
+            analysis = JobAnalysis(
+                user_id=user.id,
+                selected_job_id=job.id,
+                resume_version_id=resume.id,
+                score=score,
+                matched_terms=json.dumps(matched, ensure_ascii=False),
+                missing_terms=json.dumps(missing, ensure_ascii=False),
+                analyzed_at=self.auth.now(),
+            )
+            db.add(analysis)
+            db.flush()
+            return {
+                "id": analysis.id,
+                "selected_job_id": job.id,
+                "resume_version_id": resume.id,
+                "score": score,
+                "matched_terms": matched,
+                "missing_terms": missing,
+            }
+
+
+def _terms(text: str) -> set[str]:
+    return {
+        token.lower()
+        for token in re.findall(r"[A-Za-z0-9+#.-]{2,}|[\u4e00-\u9fff]{2,}", text)
+    }

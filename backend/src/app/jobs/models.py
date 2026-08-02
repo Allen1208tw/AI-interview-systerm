@@ -19,3 +19,16 @@ class SelectedJob(Base):
     summary: Mapped[str] = mapped_column(Text())
     url: Mapped[str] = mapped_column(String(2048))
     selected_at: Mapped[datetime] = mapped_column(DateTime())
+
+
+class JobAnalysis(Base):
+    __tablename__ = "job_analyses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    selected_job_id: Mapped[int] = mapped_column(ForeignKey("selected_jobs.id"))
+    resume_version_id: Mapped[int] = mapped_column(ForeignKey("document_versions.id"))
+    score: Mapped[int] = mapped_column()
+    matched_terms: Mapped[str] = mapped_column(Text())
+    missing_terms: Mapped[str] = mapped_column(Text())
+    analyzed_at: Mapped[datetime] = mapped_column(DateTime())

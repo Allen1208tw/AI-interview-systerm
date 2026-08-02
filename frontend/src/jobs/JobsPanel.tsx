@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { importJob, searchJobs, selectJob, type JobListing } from "./api";
+import { listVersions } from "../documents/api";
+import { analyseJob, importJob, searchJobs, selectJob, type JobListing } from "./api";
 
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
@@ -8,6 +9,12 @@ export function JobsPanel() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [analysis, setAnalysis] = useState<{
+    score: number;
+    matched_terms: string[];
+    missing_terms: string[];
+  } | null>(null);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
   const [pastedContent, setPastedContent] = useState("");
@@ -31,8 +38,9 @@ export function JobsPanel() {
     try {
       const imported = await importJob({ title: pastedTitle, url: pastedUrl, content: pastedContent });
       setResults((current) => [imported, ...current]);
-      await selectJob(imported);
+      const chosen = await selectJob(imported);
       setSelected(imported.external_id);
+      setSelectedJobId(chosen.id ?? null);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
@@ -47,10 +55,26 @@ export function JobsPanel() {
     setBusy(true);
     setMessage("");
     try {
-      await selectJob(job);
+      const chosen = await selectJob(job);
       setSelected(job.external_id);
+      setSelectedJobId(chosen.id ?? null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "職缺選定失敗");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function analyseSelected() {
+    if (selectedJobId === null) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const versions = await listVersions("resume");
+      if (versions.length === 0) throw new Error("請先上傳履歷");
+      setAnalysis(await analyseJob(selectedJobId, versions[0].id));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "履歷分析失敗");
     } finally {
       setBusy(false);
     }
@@ -89,9 +113,15 @@ export function JobsPanel() {
           <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>
             {selected === job.external_id ? "已選定" : "選定職缺"}
           </button>
-          <button type="button" disabled={selected !== job.external_id}>
+          <button type="button" disabled={selected !== job.external_id || busy} onClick={() => void analyseSelected()}>
             開始分析
           </button>
+          {analysis && selected === job.external_id && (
+            <p className="notice">
+              匹配度：{analysis.score}%｜符合：{analysis.matched_terms.join(", ") || "無"}｜待補強：
+              {analysis.missing_terms.join(", ") || "無"}
+            </p>
+          )}
         </article>
       ))}
     </section>

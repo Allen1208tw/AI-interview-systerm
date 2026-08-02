@@ -216,3 +216,57 @@ def test_member_can_select_job_for_later_analysis() -> None:
     assert response.status_code == 200
     assert response.json()["id"] == 1
     assert response.json()["title"] == "Python 工程師"
+
+
+def test_member_can_analyse_selected_job_against_resume() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "member@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={
+                "kind": "resume",
+                "raw_text": "Python FastAPI Docker developer",
+                "source_type": "text",
+            },
+        ).json()
+        selected = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "104",
+                "external_id": "104-abc",
+                "title": "Python 工程師",
+                "company": "示範科技",
+                "location": "台北市",
+                "summary": "Python FastAPI Kubernetes",
+                "url": "https://example.com/jobs/104-abc",
+            },
+        ).json()
+        response = client.post(
+            "/api/v1/jobs/analyze",
+            json={"selected_job_id": selected["id"], "resume_version_id": resume["id"]},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["score"] == 67
+    assert response.json()["matched_terms"] == ["fastapi", "python"]
+    assert response.json()["missing_terms"] == ["kubernetes"]

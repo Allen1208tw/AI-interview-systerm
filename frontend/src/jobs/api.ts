@@ -1,4 +1,5 @@
 export type JobListing = {
+  id?: number;
   source: string;
   external_id: string;
   title: string;
@@ -42,4 +43,29 @@ export async function selectJob(job: JobListing): Promise<JobListing> {
   const body = (await response.json()) as JobListing & { detail?: string };
   if (!response.ok) throw new Error(body.detail ?? "職缺選定失敗");
   return body;
+}
+
+export async function analyseJob(selectedJobId: number, resumeVersionId: number): Promise<{
+  score: number;
+  matched_terms: string[];
+  missing_terms: string[];
+}> {
+  const response = await fetch("/api/v1/jobs/analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify({ selected_job_id: selectedJobId, resume_version_id: resumeVersionId }),
+  });
+  const body = (await response.json()) as {
+    detail?: string;
+    score?: number;
+    matched_terms?: string[];
+    missing_terms?: string[];
+  };
+  if (!response.ok) throw new Error(body.detail ?? "履歷分析失敗");
+  return {
+    score: body.score ?? 0,
+    matched_terms: body.matched_terms ?? [],
+    missing_terms: body.missing_terms ?? [],
+  };
 }

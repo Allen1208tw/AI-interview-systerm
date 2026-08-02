@@ -29,6 +29,11 @@ class JobSelectRequest(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
 
 
+class JobAnalyseRequest(BaseModel):
+    selected_job_id: int = Field(gt=0)
+    resume_version_id: int = Field(gt=0)
+
+
 def create_jobs_router(
     auth_provider: Callable[[], AuthService],
     job_provider: JobSearchProvider,
@@ -75,6 +80,17 @@ def create_jobs_router(
         try:
             return JobSearchService(auth_provider(), job_provider).select(
                 session, JobListing(**payload.model_dump())
+            )
+        except JobSearchError as error:
+            raise HTTPException(error.status_code, detail=error.detail) from error
+
+    @router.post("/analyze")
+    def analyse(
+        payload: JobAnalyseRequest, session: str | None = Cookie(default=None)
+    ) -> dict[str, object]:
+        try:
+            return JobSearchService(auth_provider(), job_provider).analyse(
+                session, payload.selected_job_id, payload.resume_version_id
             )
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error
