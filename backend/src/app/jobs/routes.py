@@ -17,6 +17,8 @@ class JobImportRequest(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     url: str = Field(min_length=1, max_length=2048)
     content: str = Field(min_length=1, max_length=100_000)
+    experience: str = ""
+    salary: str = ""
 
 
 class JobSelectRequest(BaseModel):
@@ -25,6 +27,8 @@ class JobSelectRequest(BaseModel):
     title: str = Field(min_length=1, max_length=300)
     company: str = ""
     location: str = ""
+    experience: str = ""
+    salary: str = ""
     summary: str = ""
     url: str = Field(min_length=1, max_length=2048)
 
@@ -69,6 +73,8 @@ def create_jobs_router(
             "title": payload.title.strip(),
             "company": "",
             "location": "",
+            "experience": payload.experience,
+            "salary": payload.salary,
             "summary": payload.content.strip(),
             "url": payload.url,
         }

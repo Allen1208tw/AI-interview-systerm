@@ -13,6 +13,8 @@ class JobListing:
     title: str
     company: str
     location: str
+    experience: str
+    salary: str
     summary: str
     url: str
 
@@ -66,6 +68,8 @@ class _LinkParser(HTMLParser):
                     title=title,
                     company="",
                     location="",
+                    experience="",
+                    salary="",
                     summary="",
                     url=url,
                 )

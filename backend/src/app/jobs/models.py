@@ -16,6 +16,8 @@ class SelectedJob(Base):
     title: Mapped[str] = mapped_column(String(300))
     company: Mapped[str] = mapped_column(String(300), default="")
     location: Mapped[str] = mapped_column(String(300), default="")
+    experience: Mapped[str] = mapped_column(String(300), default="")
+    salary: Mapped[str] = mapped_column(String(300), default="")
     summary: Mapped[str] = mapped_column(Text())
     url: Mapped[str] = mapped_column(String(2048))
     selected_at: Mapped[datetime] = mapped_column(DateTime())

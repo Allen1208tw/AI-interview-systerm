@@ -49,6 +49,8 @@ class JobSearchService:
                 title=listing.title,
                 company=listing.company,
                 location=listing.location,
+                experience=listing.experience,
+                salary=listing.salary,
                 summary=listing.summary,
                 url=listing.url,
                 selected_at=now,

@@ -5,6 +5,8 @@ export type JobListing = {
   title: string;
   company: string;
   location: string;
+  experience: string;
+  salary: string;
   summary: string;
   url: string;
 };
