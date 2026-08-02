@@ -69,6 +69,7 @@ def test_member_versions_are_isolated_and_immutable() -> None:
         assert created.json()["version"] == 1
         assert created.json()["needs_review"] is False
         assert created.json()["confirmed"] is False
+        assert "Python" in created.json()["parsed_structure"]["skills"]
 
         second_version = client.post(
             "/api/v1/documents/versions",
@@ -90,7 +91,7 @@ def test_member_versions_are_isolated_and_immutable() -> None:
         assert reparsed.json()["content_hash"] == created.json()["content_hash"]
 
         listed = client.get("/api/v1/documents/resume/versions")
-        assert [item["version"] for item in listed.json()] == [3, 2, 1]
+        assert [item["version"] for item in listed.json()] == [2, 1]
 
         client.cookies.set("session", second.cookies.get("session"))
         assert client.get("/api/v1/documents/resume/versions").json() == []

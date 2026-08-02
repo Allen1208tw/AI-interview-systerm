@@ -123,6 +123,13 @@ class JobSearchService:
                 "score": score,
                 "matched_terms": matched,
                 "missing_terms": missing,
+                "resume_skills": sorted(available),
+                "required_skills": sorted(required),
+                "explanation": (
+                    f"履歷符合 {len(matched)} / {len(required)} 項可辨識技能。"
+                    if required
+                    else "職缺資料沒有可辨識的技能要求，請補充職缺內容後再分析。"
+                ),
             }
 
 

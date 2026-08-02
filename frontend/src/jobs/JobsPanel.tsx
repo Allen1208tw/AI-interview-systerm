@@ -20,7 +20,10 @@ export function JobsPanel() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
-  const [analysis, setAnalysis] = useState<{ score: number; matched_terms: string[]; missing_terms: string[] } | null>(null);
+  const [analysis, setAnalysis] = useState<{
+    score: number; matched_terms: string[]; missing_terms: string[];
+    resume_skills: string[]; required_skills: string[]; explanation: string;
+  } | null>(null);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
   const [pastedContent, setPastedContent] = useState("");
@@ -201,7 +204,9 @@ export function JobsPanel() {
             <tbody>
               <tr><th>符合條件</th><td>{analysis.matched_terms.join("、") || "目前沒有偵測到明確符合項目"}</td></tr>
               <tr><th>待補強條件</th><td>{analysis.missing_terms.join("、") || "目前沒有偵測到待補強項目"}</td></tr>
-              <tr><th>建議</th><td>請優先補強待補強條件，並在履歷中以具體專案或成果描述相關經驗。</td></tr>
+              <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
+              <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
+              <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
             </tbody>
           </table>
         </section>
