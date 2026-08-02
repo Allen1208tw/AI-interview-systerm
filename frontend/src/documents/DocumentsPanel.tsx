@@ -115,7 +115,7 @@ export function DocumentsPanel() {
       <button type="button" disabled={busy || (!file && !text.trim())} onClick={() => void submit()}>
         {busy ? "分析中…" : "分析文件"}
       </button>
-      {versions.map((version) => (
+      {versions.slice(0, 1).map((version) => (
         <article className="document-version" key={version.id}>
           <strong>第 {version.version} 版</strong>
           {version.needs_review && <span className="error">需要人工確認</span>}
