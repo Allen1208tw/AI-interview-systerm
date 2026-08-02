@@ -74,6 +74,7 @@ export function JobsPanel() {
       setResults((current) => [chosen, ...current]);
       setSelected(chosen.external_id);
       setSelectedJobId(chosen.id ?? null);
+      await runAnalysis(chosen.id ?? null);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
@@ -99,13 +100,17 @@ export function JobsPanel() {
   }
 
   async function analyseSelected() {
-    if (selectedJobId === null) return;
+    await runAnalysis(selectedJobId);
+  }
+
+  async function runAnalysis(jobId: number | null) {
+    if (jobId === null) return;
     setBusy(true);
     setMessage("");
     try {
       const versions = await listVersions("resume");
       if (versions.length === 0) throw new Error("請先上傳履歷");
-      const result = await analyseJob(selectedJobId, versions[0].id);
+      const result = await analyseJob(jobId, versions[0].id);
       setAnalysis(result);
       setMessage(`符合項目：${result.matched_terms.join(", ") || "無"}；待補強：${result.missing_terms.join(", ") || "無"}`);
     } catch (error) {
@@ -151,9 +156,33 @@ export function JobsPanel() {
         <label>原始連結<input value={pastedUrl} onChange={(event) => setPastedUrl(event.target.value)} /></label>
         <label>職缺內容<textarea value={pastedContent} onChange={(event) => setPastedContent(event.target.value)} rows={5} /></label>
         <button type="button" disabled={busy || !pastedTitle.trim() || !pastedUrl.trim() || !pastedContent.trim()} onClick={() => void importPasted()}>
-          匯入職缺
+          匯入並開始分析
         </button>
       </details>
+      {busy && <p className="analysis-loading" role="status">正在載入 AI 履歷匹配分析…</p>}
+      {analysis !== null && (
+        <section className="analysis-panel" aria-label="履歷匹配度分析">
+          <div className="analysis-heading">
+            <div>
+              <p className="eyebrow">AI 分析報告</p>
+              <h3>履歷匹配分析結果</h3>
+            </div>
+            <span className="analysis-status">分析完成</span>
+          </div>
+          <table className="analysis-table">
+            <caption>履歷與目前選定職缺的分析結果</caption>
+            <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
+            <tbody>
+              <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
+              <tr><th>符合條件</th><td>{analysis.matched_terms.join("、") || "目前沒有偵測到明確符合項目"}</td></tr>
+              <tr><th>待補強條件</th><td>{analysis.missing_terms.join("、") || "目前沒有偵測到待補強項目"}</td></tr>
+              <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
+              <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
+              <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
+            </tbody>
+          </table>
+        </section>
+      )}
       {results.length > 0 && (
         <div className="table-scroll">
           <table>
@@ -193,29 +222,6 @@ export function JobsPanel() {
             </nav>
           )}
         </div>
-      )}
-      {analysis !== null && (
-        <section className="analysis-panel" aria-label="履歷匹配度分析">
-          <div className="analysis-heading">
-            <div>
-              <p className="eyebrow">AI 分析報告</p>
-              <h3>履歷匹配分析結果</h3>
-            </div>
-            <span className="analysis-status">分析完成</span>
-          </div>
-          <table className="analysis-table">
-            <caption>履歷與目前選定職缺的分析結果</caption>
-            <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
-            <tbody>
-              <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
-              <tr><th>符合條件</th><td>{analysis.matched_terms.join("、") || "目前沒有偵測到明確符合項目"}</td></tr>
-              <tr><th>待補強條件</th><td>{analysis.missing_terms.join("、") || "目前沒有偵測到待補強項目"}</td></tr>
-              <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
-              <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
-              <tr><th>詳細說明</th><td>{analysis.explanation}</td></tr>
-            </tbody>
-          </table>
-        </section>
       )}
     </section>
   );
