@@ -3,6 +3,12 @@ import { useState } from "react";
 import { listVersions } from "../documents/api";
 import { analyseJob, importJob, searchJobs, selectJob, type JobListing } from "./api";
 
+const TAIWAN_LOCATIONS = [
+  "台北市", "新北市", "桃園市", "台中市", "台南市", "高雄市", "新竹市", "新竹縣",
+  "基隆市", "宜蘭縣", "花蓮縣", "台東縣", "苗栗縣", "彰化縣", "南投縣", "雲林縣",
+  "嘉義市", "嘉義縣", "屏東縣", "澎湖縣", "金門縣", "連江縣",
+];
+
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
   const [locations, setLocations] = useState<string[]>([]);
@@ -90,27 +96,22 @@ export function JobsPanel() {
       </label>
       <label>
         工作地點
-        <select multiple value={locations} aria-label="工作地點（可複選）" onChange={(event) => setLocations(Array.from(event.target.selectedOptions, (option) => option.value))}>
-          <option value="台北市">台北市</option>
-          <option value="新北市">新北市</option>
-          <option value="桃園市">桃園市</option>
-          <option value="台中市">台中市</option>
-          <option value="台南市">台南市</option>
-          <option value="高雄市">高雄市</option>
-          <option value="新竹市">新竹市</option>
-          <option value="新竹縣">新竹縣</option>
-          <option value="基隆市">基隆市</option>
-          <option value="宜蘭縣">宜蘭縣</option>
-          <option value="花蓮縣">花蓮縣</option>
-          <option value="台東縣">台東縣</option>
-          <option value="苗栗縣">苗栗縣</option>
-          <option value="彰化縣">彰化縣</option>
-          <option value="南投縣">南投縣</option>
-          <option value="雲林縣">雲林縣</option>
-          <option value="嘉義市">嘉義市</option>
-          <option value="嘉義縣">嘉義縣</option>
-          <option value="屏東縣">屏東縣</option>
-        </select>
+        <span className="field-hint">請直接勾選想搜尋的縣市；不勾選代表搜尋全部縣市。</span>
+        <span className="location-grid" role="group" aria-label="工作地點（可複選）">
+          {TAIWAN_LOCATIONS.map((location) => (
+            <span className="checkbox location-option" key={location}>
+              <input
+                type="checkbox"
+                value={location}
+                checked={locations.includes(location)}
+                onChange={(event) => setLocations((current) => event.target.checked
+                  ? [...current, location]
+                  : current.filter((item) => item !== location))}
+              />
+              <span>{location}</span>
+            </span>
+          ))}
+        </span>
       </label>
       <button type="button" disabled={busy || !keyword.trim()} onClick={() => void submit()}>
         {busy ? "搜尋中…" : "搜尋職缺"}

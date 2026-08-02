@@ -109,6 +109,42 @@ button:disabled {
   align-items: center;
 }
 
+.field-hint {
+  color: #52627a;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.location-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.45rem;
+  padding: 0.8rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.location-option {
+  display: flex;
+  grid-template-columns: none;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+
+.location-option:hover {
+  background: #eef4ff;
+}
+
+.location-option input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
 @media (max-width: 40rem) {
   .member-row {
     grid-template-columns: 1fr;
