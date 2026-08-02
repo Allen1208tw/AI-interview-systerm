@@ -110,6 +110,7 @@ button:disabled {
 }
 
 .field-hint {
+  display: block;
   color: #52627a;
   font-size: 0.9rem;
   font-weight: 400;
@@ -123,6 +124,17 @@ button:disabled {
   border: 1px solid #d9e1ec;
   border-radius: 0.6rem;
   background: #fff;
+}
+
+.location-picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.location-picker legend {
+  padding: 0;
+  font-weight: 650;
 }
 
 .location-option {

@@ -119,12 +119,12 @@ export function JobsPanel() {
         職缺關鍵字
         <input value={keyword} placeholder="例如：Python 後端工程師" onChange={(event) => setKeyword(event.target.value)} />
       </label>
-      <label>
-        工作地點
+      <fieldset className="location-picker">
+        <legend>工作地點</legend>
         <span className="field-hint">請直接勾選想搜尋的縣市；不勾選代表搜尋全部縣市。</span>
         <span className="location-grid" role="group" aria-label="工作地點（可複選）">
           {TAIWAN_LOCATIONS.map((location) => (
-            <span className="checkbox location-option" key={location}>
+            <label className="checkbox location-option" key={location}>
               <input
                 type="checkbox"
                 value={location}
@@ -134,10 +134,10 @@ export function JobsPanel() {
                   : current.filter((item) => item !== location))}
               />
               <span>{location}</span>
-            </span>
+            </label>
           ))}
         </span>
-      </label>
+      </fieldset>
       <button type="button" disabled={busy || !keyword.trim()} onClick={() => void submit()}>
         {busy ? "搜尋中…" : "搜尋職缺"}
       </button>
