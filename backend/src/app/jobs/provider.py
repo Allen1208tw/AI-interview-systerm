@@ -323,13 +323,16 @@ class TaiwanJobBankProvider:
         self.source = source
         self.search_url = search_url
         self.fetcher = fetcher
+        self.last_status = "ok"
 
     def search(self, keyword: str) -> list[JobListing]:
-        def fetch_page(page: int) -> tuple[int, list[JobListing]]:
+        def fetch_page(page: int) -> tuple[int, list[JobListing], bool]:
             url = self.search_url.format(keyword=quote_plus(keyword), page=page)
             request = Request(url, headers={"User-Agent": "AI-Interview/1.0"})
             with self.fetcher(request, timeout=self.request_timeout_seconds) as response:
                 html = response.read().decode("utf-8", errors="ignore")
+            if any(marker in html.lower() for marker in ("安全驗證失敗", "驗證碼", "captcha")):
+                return page, [], True
             parsed = _parse_card_results(html, url, self.source)
             if not parsed:
                 parser = _CardParser(url, self.source)
@@ -339,18 +342,25 @@ class TaiwanJobBankProvider:
                 fallback = _LinkParser(url, self.source)
                 fallback.feed(html)
                 parsed = fallback.results
-            return page, parsed
+            return page, parsed, False
 
         all_results: list[JobListing] = []
         seen: set[str] = set()
+        blocked_pages = 0
         # Fetch pages in small batches so the full 50-page search stays usable.
         with ThreadPoolExecutor(max_workers=5) as executor:
             pages = executor.map(fetch_page, range(1, self.max_pages + 1))
-            for _, parsed in pages:
+            for _, parsed, blocked in pages:
+                blocked_pages += int(blocked)
                 for item in parsed:
                     if item.external_id not in seen:
                         all_results.append(item)
                         seen.add(item.external_id)
+        self.last_status = (
+            "blocked" if blocked_pages == self.max_pages
+            else "partially_blocked" if blocked_pages
+            else "ok"
+        )
         return all_results
 
     def enrich(self, listing: JobListing) -> JobListing:
@@ -396,9 +406,10 @@ class MultiSourceJobProvider:
             source = getattr(provider, "source", provider.__class__.__name__)
             try:
                 results.extend(provider.search(keyword))
-                self.last_status[source] = "ok"
+                self.last_status[source] = getattr(provider, "last_status", "ok")
             except Exception:
                 # One blocked or unavailable source must not hide results from others.
+                self.last_status[source] = "unavailable"
                 continue
         return results
 

@@ -324,11 +324,10 @@ def test_member_can_search_jobs_by_keyword() -> None:
                 "salary": "月薪 50,000 起",
                 "summary": "負責 API 與資料服務開發",
                 "url": "https://example.com/jobs/104-abc",
-                "headcount": "2 人",
-                "applicant_count": "0-10 人",
                 "updated_at": "",
                 "headcount": "",
                 "applicant_count": "",
+                "applicant_count_kind": "unavailable",
             }
         ],
     }
@@ -476,8 +475,9 @@ def test_member_can_select_job_for_later_analysis() -> None:
 
     assert response.status_code == 200
     assert response.json()["id"] == 1
-    assert response.json()["headcount"] == "2 人"
-    assert response.json()["applicant_count"] == "0-10 人"
+    assert response.json()["headcount"] == ""
+    assert response.json()["applicant_count"] == ""
+    assert response.json()["applicant_count_kind"] == "unavailable"
     assert response.json()["title"] == "Python 工程師"
 
 

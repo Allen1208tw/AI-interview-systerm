@@ -34,3 +34,18 @@ class JobAnalysis(Base):
     matched_terms: Mapped[str] = mapped_column(Text())
     missing_terms: Mapped[str] = mapped_column(Text())
     analyzed_at: Mapped[datetime] = mapped_column(DateTime())
+
+
+class JobSourceSnapshot(Base):
+    """The public job text that was available when a member selected a job."""
+
+    __tablename__ = "job_source_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    selected_job_id: Mapped[int] = mapped_column(
+        ForeignKey("selected_jobs.id"), index=True
+    )
+    source: Mapped[str] = mapped_column(String(32))
+    source_url: Mapped[str] = mapped_column(String(2048))
+    content: Mapped[str] = mapped_column(Text())
+    captured_at: Mapped[datetime] = mapped_column(DateTime())

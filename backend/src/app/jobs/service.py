@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.auth.service import AuthError, AuthService
 from app.documents.models import DocumentVersion
 
-from .models import JobAnalysis, SelectedJob
+from .models import JobAnalysis, JobSourceSnapshot, SelectedJob
 from .openai import OpenAIAnalysisError
 from .provider import JobListing, JobSearchProvider
 
@@ -43,7 +43,7 @@ class JobSearchService:
         if not cleaned:
             raise JobSearchError(422, "請輸入職缺關鍵字")
         try:
-            results = self.provider.search(cleaned)
+            results = _deduplicate_listings(self.provider.search(cleaned))
             selected_locations = [item.strip() for item in (locations or []) if item.strip()]
             if selected_locations:
                 return [
@@ -68,20 +68,46 @@ class JobSearchService:
         if enrich is not None and not listing.summary.strip():
             listing = enrich(listing)
         with self.auth.sessions.begin() as db:
-            selected = SelectedJob(
-                user_id=user.id,
-                source=listing.source,
-                external_id=listing.external_id,
-                title=listing.title,
-                company=listing.company,
-                location=listing.location,
-                experience=listing.experience,
-                salary=listing.salary,
-                summary=listing.summary,
-                url=listing.url,
-                selected_at=now,
+            selected = db.scalar(
+                select(SelectedJob).where(
+                    SelectedJob.user_id == user.id,
+                    SelectedJob.source == listing.source,
+                    SelectedJob.external_id == listing.external_id,
+                )
             )
-            db.add(selected)
+            if selected is None:
+                selected = SelectedJob(
+                    user_id=user.id,
+                    source=listing.source,
+                    external_id=listing.external_id,
+                    title=listing.title,
+                    company=listing.company,
+                    location=listing.location,
+                    experience=listing.experience,
+                    salary=listing.salary,
+                    summary=listing.summary,
+                    url=listing.url,
+                    selected_at=now,
+                )
+                db.add(selected)
+                db.flush()
+            else:
+                selected.title = listing.title
+                selected.company = listing.company
+                selected.location = listing.location
+                selected.experience = listing.experience
+                selected.salary = listing.salary
+                selected.summary = listing.summary
+                selected.url = listing.url
+                selected.selected_at = now
+            snapshot = JobSourceSnapshot(
+                selected_job_id=selected.id,
+                source=listing.source,
+                source_url=listing.url,
+                content=listing.summary,
+                captured_at=now,
+            )
+            db.add(snapshot)
             db.flush()
             return {"id": selected.id, **listing.serialise()}
 
@@ -133,26 +159,14 @@ class JobSearchService:
                 raise JobSearchError(404, "找不到選定職缺或履歷版本")
             if self.analyzer is not None:
                 try:
-                    result = self.analyzer(
-                        resume.parsed_text,
-                        "\n".join(
-                            [
-                                job.title, job.company, job.location,
-                                job.experience, job.salary, job.summary,
-                            ]
-                        ),
-                    )
+                    job_text = _job_text(job)
+                    result = self.analyzer(resume.parsed_text, job_text)
                 except OpenAIAnalysisError as error:
                     raise JobSearchError(503, str(error)) from error
                 result = _complete_assessment(
                     result,
                     resume.parsed_text,
-                    "\n".join(
-                        [
-                            job.title, job.company, job.location,
-                            job.experience, job.salary, job.summary,
-                        ]
-                    ),
+                    job_text,
                 )
                 analysis = JobAnalysis(
                     user_id=user.id, selected_job_id=job.id, resume_version_id=resume.id,
@@ -229,6 +243,42 @@ def _terms(text: str) -> set[str]:
         token.lower()
         for token in re.findall(r"[A-Za-z0-9+#.-]{2,}|[\u4e00-\u9fff]{2,}", text)
     }
+
+
+def _deduplicate_listings(listings: list[JobListing]) -> list[JobListing]:
+    seen: set[tuple[str, ...]] = set()
+    results: list[JobListing] = []
+    for listing in listings:
+        company = _normalise_dedupe_text(listing.company)
+        title = _normalise_dedupe_text(listing.title)
+        # The product definition of a duplicate is one company recruiting one role,
+        # including when separate public sources return the same vacancy.
+        if company and title:
+            key = ("company-role", company, title)
+        else:
+            identifier = listing.external_id.strip().lower() or listing.url.rstrip("/").lower()
+            key = ("source-listing", listing.source.strip().lower(), identifier)
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append(listing)
+    return results
+
+
+def _normalise_dedupe_text(value: str) -> str:
+    return re.sub(r"[^\w\u4e00-\u9fff]+", "", value.casefold())
+
+
+def _job_text(job: SelectedJob) -> str:
+    sections = [
+        "[職缺基本資料]",
+        "\n".join([job.title, job.company, job.location, job.experience, job.salary]),
+        "[職缺來源快照]",
+        job.summary,
+    ]
+    return "\n".join(part for part in sections if part)
+
+
 
 
 def _skill_terms(text: str) -> set[str]:

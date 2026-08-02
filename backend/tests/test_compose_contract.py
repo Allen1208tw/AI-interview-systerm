@@ -12,7 +12,7 @@ def test_compose_has_goal_one_services_behind_the_security_entrypoint() -> None:
     assert "ports" not in compose["services"]["mysql"]
     assert "ports" not in compose["services"]["redis"]
     api_health_command = compose["services"]["api"]["healthcheck"]["test"][-1]
-    assert "http://127.0.0.1:8000/api/v1/health', timeout=2" in api_health_command
+    assert "http://127.0.0.1:8000/api/v1/health/live', timeout=2" in api_health_command
 
 
 def test_goal_one_has_single_verification_entrypoint() -> None:

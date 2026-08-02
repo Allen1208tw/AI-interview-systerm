@@ -17,6 +17,7 @@ export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
   const [locations, setLocations] = useState<string[]>([]);
   const [results, setResults] = useState<JobListing[]>([]);
+  const [localFilter, setLocalFilter] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [isAnalysing, setIsAnalysing] = useState(false);
@@ -55,9 +56,14 @@ export function JobsPanel() {
       setResults(search.results);
       const unavailable = Object.entries(search.source_status)
         .filter(([, status]) => status !== "ok")
-        .map(([source]) => `${source} 暫時無法使用`);
+        .map(([source, status]) => `${source}：${status === "blocked"
+          ? "已被驗證機制阻擋，未嘗試繞過"
+          : status === "partially_blocked"
+            ? "部分頁面受驗證機制阻擋，結果可能不完整"
+            : "暫時無法使用"}`);
       if (unavailable.length > 0) setMessage(unavailable.join("；"));
       setCurrentPage(1);
+      setLocalFilter("");
       setSelected(null);
       setSelectedJobId(null);
     } catch (error) {
@@ -77,10 +83,16 @@ export function JobsPanel() {
     setCurrentPage(1);
   }
 
-  const sortedResults = useMemo(() => [...results].sort((left, right) => {
+  const filteredResults = useMemo(() => {
+    const filter = localFilter.trim().toLocaleLowerCase();
+    if (!filter) return results;
+    return results.filter((item) => [item.title, item.company, item.location, item.experience, item.salary]
+      .join(" ").toLocaleLowerCase().includes(filter));
+  }, [localFilter, results]);
+  const sortedResults = useMemo(() => [...filteredResults].sort((left, right) => {
     const comparison = left[sortKey].localeCompare(right[sortKey], "zh-Hant");
     return sortDirection === "asc" ? comparison : -comparison;
-  }), [results, sortDirection, sortKey]);
+  }), [filteredResults, sortDirection, sortKey]);
   const pageCount = Math.max(1, Math.ceil(sortedResults.length / PAGE_SIZE));
   const visibleResults = useMemo(
     () => sortedResults.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
@@ -134,7 +146,6 @@ export function JobsPanel() {
       setResults((current) => [chosen, ...current]);
       setSelected(chosen.external_id);
       setSelectedJobId(chosen.id ?? null);
-      await runAnalysis(chosen.id ?? null);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
@@ -215,6 +226,15 @@ export function JobsPanel() {
         {busy ? "搜尋中，請稍候…" : "搜尋職缺"}
       </button>
       {message && <p className="notice" role="status">{message}</p>}
+      {results.length > 0 && (
+        <label>
+          在目前結果中篩選
+          <input value={localFilter} placeholder="職位、公司、地點、經驗或待遇" onChange={(event) => {
+            setLocalFilter(event.target.value);
+            setCurrentPage(1);
+          }} />
+        </label>
+      )}
       <details>
         <summary>貼上職缺內容</summary>
         <label>職缺標題<input value={pastedTitle} onChange={(event) => setPastedTitle(event.target.value)} /></label>
