@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { listVersions } from "../documents/api";
 import { analyseJob, importJob, searchJobs, selectJob, type JobListing } from "./api";
@@ -33,13 +33,23 @@ export function JobsPanel() {
   const [sortKey, setSortKey] = useState<SortKey>("title");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [currentPage, setCurrentPage] = useState(1);
+  const [hasResumeVersion, setHasResumeVersion] = useState(false);
+
+  useEffect(() => {
+    void listVersions("resume").then((versions) => setHasResumeVersion(versions.length > 0));
+  }, []);
 
   async function submit() {
     setBusy(true);
     setMessage("");
     setAnalysis(null);
     try {
-      setResults(await searchJobs(keyword, locations));
+      const search = await searchJobs(keyword, locations);
+      setResults(search.results);
+      const unavailable = Object.entries(search.source_status)
+        .filter(([, status]) => status !== "ok")
+        .map(([source]) => `${source} 暫時無法使用`);
+      if (unavailable.length > 0) setMessage(unavailable.join("；"));
       setCurrentPage(1);
       setSelected(null);
       setSelectedJobId(null);
@@ -95,6 +105,7 @@ export function JobsPanel() {
       const chosen = await selectJob(job);
       setSelected(job.external_id);
       setSelectedJobId(chosen.id ?? null);
+      setHasResumeVersion((await listVersions("resume")).length > 0);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "職缺選定失敗");
     } finally {
@@ -196,25 +207,26 @@ export function JobsPanel() {
           <table>
             <thead>
               <tr>
-                <th><button className="table-sort" type="button" onClick={() => changeSort("title")}>職位名稱{sortIndicator("title")}</button></th>
+                <th>來源</th><th><button className="table-sort" type="button" onClick={() => changeSort("title")}>職位名稱{sortIndicator("title")}</button></th>
                 <th><button className="table-sort" type="button" onClick={() => changeSort("location")}>工作地點{sortIndicator("location")}</button></th>
                 <th><button className="table-sort" type="button" onClick={() => changeSort("experience")}>工作經驗{sortIndicator("experience")}</button></th>
                 <th><button className="table-sort" type="button" onClick={() => changeSort("salary")}>工作待遇{sortIndicator("salary")}</button></th>
-                <th><button className="table-sort" type="button" onClick={() => changeSort("company")}>公司名稱{sortIndicator("company")}</button></th>
+                <th><button className="table-sort" type="button" onClick={() => changeSort("company")}>公司名稱{sortIndicator("company")}</button></th><th>職缺摘要</th><th>更新時間</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
               {visibleResults.map((job) => (
                 <tr key={`${job.source}:${job.external_id}`}>
-                  <td><a href={job.url} target="_blank" rel="noreferrer">{job.title}</a></td>
+                  <td>{job.source}</td><td><a href={job.url} target="_blank" rel="noreferrer">{job.title}</a></td>
                   <td>{job.location || "未提供"}</td>
                   <td>{job.experience || "未提供"}</td>
                   <td>{job.salary || "未提供"}</td>
                   <td>{job.company || "未提供"}</td>
+                  <td>{job.summary || "未提供"}</td><td>{job.updated_at || "未提供"}</td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
-                    <button type="button" disabled={selected !== job.external_id || busy} onClick={() => void analyseSelected()}>開始分析</button>
+                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion} onClick={() => void analyseSelected()}>開始分析</button>
                   </td>
                 </tr>
               ))}

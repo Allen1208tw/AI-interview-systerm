@@ -147,6 +147,7 @@ def test_member_can_search_jobs_by_keyword() -> None:
     assert response.json() == {
         "keyword": "Python",
         "locations": [],
+        "source_status": {},
         "results": [
             {
                 "source": "104",

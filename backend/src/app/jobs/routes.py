@@ -59,6 +59,7 @@ def create_jobs_router(
         return {
             "keyword": payload.keyword.strip(),
             "locations": payload.locations,
+            "source_status": getattr(job_provider, "last_status", {}),
             "results": [item.serialise() for item in results],
         }
 

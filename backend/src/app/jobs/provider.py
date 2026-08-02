@@ -18,6 +18,7 @@ class JobListing:
     salary: str
     summary: str
     url: str
+    updated_at: str = ""
 
     def serialise(self) -> dict[str, str]:
         return asdict(self)
@@ -256,12 +257,15 @@ class TaiwanJobBankProvider:
 class MultiSourceJobProvider:
     def __init__(self, providers: list[JobSearchProvider]) -> None:
         self.providers = providers
+        self.last_status: dict[str, str] = {}
 
     def search(self, keyword: str) -> list[JobListing]:
         results: list[JobListing] = []
         for provider in self.providers:
+            source = getattr(provider, "source", provider.__class__.__name__)
             try:
                 results.extend(provider.search(keyword))
+                self.last_status[source] = "ok"
             except Exception:
                 # One blocked or unavailable source must not hide results from others.
                 continue
