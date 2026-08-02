@@ -134,7 +134,7 @@ export function DocumentsPanel() {
           </details>
           {!version.confirmed && <button type="button" onClick={() => void confirm(version.id)}>確認此版本</button>}
           <button type="button" onClick={() => void reparse(version.id)}>重新解析</button>
-          <button type="button" className="text-button" onClick={() => void remove(version.id)}>刪除</button>
+          <button type="button" className="danger-button" onClick={() => void remove(version.id)}>刪除</button>
         </article>
       ))}
     </section>

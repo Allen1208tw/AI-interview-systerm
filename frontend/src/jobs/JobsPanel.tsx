@@ -178,7 +178,6 @@ export function JobsPanel() {
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
                     <button type="button" disabled={selected !== job.external_id || busy} onClick={() => void analyseSelected()}>開始分析</button>
-                    {analysis !== null && selected === job.external_id && <span>{analysis.score}%</span>}
                   </td>
                 </tr>
               ))}
@@ -197,8 +196,15 @@ export function JobsPanel() {
       )}
       {analysis !== null && (
         <section className="analysis-panel" aria-label="履歷匹配度分析">
-          <h3>履歷匹配分析結果</h3>
+          <div className="analysis-heading">
+            <div>
+              <p className="eyebrow">AI 分析報告</p>
+              <h3>履歷匹配分析結果</h3>
+            </div>
+            <span className="analysis-status">分析完成</span>
+          </div>
           <table className="analysis-table">
+            <caption>履歷與目前選定職缺的分析結果</caption>
             <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
             <tbody>
               <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>

@@ -220,8 +220,40 @@ button:disabled {
 
 .analysis-panel {
   margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid #d9e1ec;
+  padding: 1.25rem;
+  border: 1px solid #cbd6e5;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.5rem 1.5rem rgb(23 32 51 / 7%);
+}
+
+.analysis-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.analysis-heading h3 {
+  margin: 0.2rem 0 0;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #52627a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.analysis-status {
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  color: #087443;
+  background: #e8f7ef;
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 
 .analysis-score {
@@ -234,6 +266,14 @@ button:disabled {
   width: 100%;
   border-collapse: collapse;
   background: #fff;
+}
+
+.analysis-table caption {
+  padding: 0.65rem 0;
+  color: #52627a;
+  text-align: left;
+  caption-side: bottom;
+  font-size: 0.9rem;
 }
 
 .analysis-table th,
