@@ -78,7 +78,7 @@ class DocumentService:
                 version=latest + 1,
                 source_snapshot_id=snapshot.id,
                 parsed_text=raw_text,
-                parsed_structure=json.dumps({"text": raw_text}, ensure_ascii=False),
+                parsed_structure=json.dumps(_document_structure(raw_text), ensure_ascii=False),
                 content_hash=digest,
                 confidence=confidence,
                 created_at=now,
