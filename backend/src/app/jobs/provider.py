@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from html import unescape
@@ -163,7 +164,7 @@ def _normalise_requirement_text(value: str) -> str:
     return re.sub(r"\s*([、｜])\s*", r"\1", value).strip("、 ")
 
 
-def _unique_in_order(values: list[str]) -> list[str]:
+def _unique_in_order(values: Iterable[str]) -> list[str]:
     seen: set[str] = set()
     result: list[str] = []
     for value in values:

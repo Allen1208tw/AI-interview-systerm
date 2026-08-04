@@ -1,5 +1,4 @@
 import app.health.probes as health_probes
-
 from app.health.probes import _database_connect_args
 from app.health.service import HealthService
 

@@ -7,15 +7,19 @@ from app.auth.service import Mailer
 from app.jobs.provider import JobListing, TaiwanJobBankProvider
 from app.main import create_app
 
-
-DETAIL_HTML = """
-<ul>
-  <li class="block"><a href="https://www.1111edu.com.tw/search_result_course.php?keyword=英文">英文</a> 聽｜ 中等、 說｜ 中等、 讀｜ 中等、 寫｜ 中等</li>
-  <li><a href="https://www.1111edu.com.tw/search_result_course.php?keyword=LINUX"><p>LINUX</p><span>、</span></a></li>
-  <li><a href="https://www.1111edu.com.tw/search_result_course.php?keyword=Shell+Script"><p>Shell Script</p><span>、</span></a></li>
-  <li><a href="https://www.1111edu.com.tw/search_result_course.php?keyword=Python"><p>Python</p><span>、</span></a></li>
-</ul>
-"""
+DETAIL_HTML = (
+    "<ul>\n"
+    '  <li class="block"><a href="https://www.1111edu.com.tw/'
+    'search_result_course.php?keyword=英文">英文</a> 聽｜ 中等、 說｜ 中等、 '
+    '讀｜ 中等、 寫｜ 中等</li>\n'
+    '  <li><a href="https://www.1111edu.com.tw/search_result_course.php?'
+    'keyword=LINUX"><p>LINUX</p><span>、</span></a></li>\n'
+    '  <li><a href="https://www.1111edu.com.tw/search_result_course.php?'
+    'keyword=Shell+Script"><p>Shell Script</p><span>、</span></a></li>\n'
+    '  <li><a href="https://www.1111edu.com.tw/search_result_course.php?'
+    'keyword=Python"><p>Python</p><span>、</span></a></li>\n'
+    "</ul>\n"
+)
 
 
 class FakeMailer(Mailer):
@@ -79,11 +83,23 @@ def test_selecting_1111_job_enriches_nonempty_search_summary_before_analysis() -
         smtp_ready=True, job_search_provider=DetailProvider(), job_analyzer=analyzer,
     )
     with TestClient(app) as client:
-        client.post("/api/v1/auth/register/request", json={"email": "detail@example.com", "password": "Member-password-123"})
-        client.post("/api/v1/auth/register/verify", json={"email": "detail@example.com", "code": "482913"})
-        login = client.post("/api/v1/auth/login", json={"email": "detail@example.com", "password": "Member-password-123"})
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "detail@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "detail@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "detail@example.com", "password": "Member-password-123"},
+        )
         client.cookies.set("session", login.cookies.get("session"))
-        resume = client.post("/api/v1/documents/versions", json={"kind": "resume", "raw_text": "Python", "source_type": "text"}).json()
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "Python", "source_type": "text"},
+        ).json()
         selected = client.post("/api/v1/jobs/select", json={
             "source": "1111", "external_id": "123", "title": "Engineer", "company": "Example",
             "location": "Taipei", "experience": "", "salary": "", "summary": "search summary",

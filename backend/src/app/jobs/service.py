@@ -415,7 +415,11 @@ def _complete_assessment(
             result["education_evidence"] = [f"職缺要求：{required_name}"]
         else:
             resume_name, resume_rank = resume_degree
-            verdict = "未達職缺最低學歷要求" if resume_rank < required_rank else "符合職缺最低學歷要求"
+            verdict = (
+                "未達職缺最低學歷要求"
+                if resume_rank < required_rank
+                else "符合職缺最低學歷要求"
+            )
             education = (
                 f"職缺最低學歷要求：{required_name}；履歷可辨識最高學位：{resume_name}。"
                 f"結論：{verdict}。"

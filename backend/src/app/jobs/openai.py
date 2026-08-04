@@ -31,7 +31,8 @@ class OpenAIResumeAnalyzer:
 每項放入從履歷或職缺原文找到的短句；找不到時必須回傳空陣列，不可捏造。
 職缺中的「外語能力」是明確要求：必須在 language_assessment 對照職缺要求的語言與聽、說、讀、寫程度，
 再對照履歷中可驗證的外語能力、檢定或使用經驗；任一邊沒有資料都要清楚說明。
-職缺中的「電腦專長」是 required_skills 與 job_requirement_evidence 的來源；例如 LINUX 必須列為職缺要求技能。
+職缺中的「電腦專長」是 required_skills 與 job_requirement_evidence 的來源；
+例如 LINUX 必須列為職缺要求技能。
 若職缺原文含有 [電腦專長]，必須列出其中每一項技能，不能只挑第一項或熟悉的項目；
 例如 LINUX、Shell Script、Python 都必須保留在 required_skills 或 job_requirement_evidence。
 職缺標題、地點、年資與產業描述不得當作外語能力證據；只能引用 [外語能力] 或履歷原文。

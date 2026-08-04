@@ -6,10 +6,10 @@ from app.auth.service import Mailer
 from app.jobs.provider import (
     JobListing,
     MultiSourceJobProvider,
-    _CardParser,
     TaiwanJobBankProvider,
-    _extract_detail_counts,
+    _CardParser,
     _extract_count,
+    _extract_detail_counts,
     _is_allowed_1111_job_url,
 )
 from app.jobs.service import _complete_assessment

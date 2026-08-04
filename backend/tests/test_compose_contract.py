@@ -16,6 +16,11 @@ def test_compose_has_goal_one_services_behind_the_security_entrypoint() -> None:
 
 
 def test_goal_one_has_single_verification_entrypoint() -> None:
-    script = Path(__file__).parents[2] / "scripts" / "verify-goal-1.ps1"
-    assert script.is_file()
-    assert "docker compose config --quiet" in script.read_text(encoding="utf-8")
+    scripts = Path(__file__).parents[2] / "scripts"
+    for name in ("verify-goal-1.ps1", "verify-goal-3.ps1"):
+        script = scripts / name
+        assert script.is_file()
+        assert (
+            "docker compose config --no-env-resolution --no-interpolate --quiet"
+            in script.read_text(encoding="utf-8")
+        )
