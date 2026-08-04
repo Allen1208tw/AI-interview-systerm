@@ -50,7 +50,7 @@ describe("JobsPanel language assessment presentation", () => {
     });
   });
 
-  it("shows resume language completion and removes job requirement evidence row", async () => {
+  it("requires consent before analysis and then shows resume language completion", async () => {
     render(<JobsPanel />);
 
     fireEvent.change(screen.getByRole("textbox", { name: "職缺關鍵字" }), {
@@ -60,7 +60,11 @@ describe("JobsPanel language assessment presentation", () => {
     await screen.findByText(job.title);
     fireEvent.click(screen.getByRole("button", { name: "選定職缺" }));
     await screen.findByRole("button", { name: "已選定" });
-    fireEvent.click(screen.getByRole("button", { name: "開始分析" }));
+    const analyseButton = screen.getByRole("button", { name: "開始分析" });
+    expect(analyseButton).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /將傳送至 OpenAI/ }));
+    expect(analyseButton).toBeEnabled();
+    fireEvent.click(analyseButton);
 
     expect(await screen.findByText("履歷已填寫：TOEIC 850")).toBeInTheDocument();
     expect(screen.getByText("職缺要求：英文中等、履歷證據：TOEIC 850")).toBeInTheDocument();

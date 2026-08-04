@@ -43,7 +43,14 @@ class OpenAIResumeAnalyzer:
 
 職缺：
 {job[:20000]}"""
-        body = json.dumps({"model": self.model, "input": prompt, "temperature": 0.1}).encode()
+        body = json.dumps(
+            {
+                "model": self.model,
+                "input": prompt,
+                "store": False,
+                "temperature": 0.1,
+            }
+        ).encode()
         request = Request(
             "https://api.openai.com/v1/responses",
             data=body,

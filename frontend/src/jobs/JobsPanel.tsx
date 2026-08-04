@@ -23,6 +23,7 @@ export function JobsPanel() {
   const [isAnalysing, setIsAnalysing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  const [externalAiConsent, setExternalAiConsent] = useState(false);
   const [analysis, setAnalysis] = useState<{
     job_title: string; job_language_requirement: string;
     score: number; matched_terms: string[]; missing_terms: string[];
@@ -71,6 +72,7 @@ export function JobsPanel() {
       setLocalFilter("");
       setSelected(null);
       setSelectedJobId(null);
+      setExternalAiConsent(false);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "職缺搜尋失敗");
     } finally {
@@ -154,6 +156,7 @@ export function JobsPanel() {
       setResults((current) => [chosen, ...current]);
       setSelected(chosen.external_id);
       setSelectedJobId(chosen.id ?? null);
+      setExternalAiConsent(false);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
@@ -171,6 +174,7 @@ export function JobsPanel() {
       const chosen = await selectJob(job);
       setSelected(job.external_id);
       setSelectedJobId(chosen.id ?? null);
+      setExternalAiConsent(false);
       setResults((current) => current.map((item) => (
         item.source === job.source && item.external_id === job.external_id ? chosen : item
       )));
@@ -283,6 +287,16 @@ export function JobsPanel() {
           </table>
         </section>
       )}
+      {selectedJobId !== null && (
+        <label className="checkbox external-ai-consent">
+          <input
+            type="checkbox"
+            checked={externalAiConsent}
+            onChange={(event) => setExternalAiConsent(event.target.checked)}
+          />
+          <span>我了解履歷與選定職缺內容將傳送至 OpenAI 進行初步分析。</span>
+        </label>
+      )}
       {results.length > 0 && (
         <div className="table-scroll">
           <table>
@@ -313,7 +327,7 @@ export function JobsPanel() {
                         : "查詢精確人數中…"}</td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
-                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion} onClick={() => void analyseSelected()}>開始分析</button>
+                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion || !externalAiConsent} onClick={() => void analyseSelected()}>開始分析</button>
                   </td>
                 </tr>
               ))}
