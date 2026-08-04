@@ -364,8 +364,12 @@ def test_search_filters_results_by_selected_city() -> None:
     class CityProvider:
         def search(self, keyword: str) -> list[JobListing]:
             return [
-                JobListing("104", "taipei", keyword, "甲公司", "台北市", "", "", "", ""),
-                JobListing("104", "tainan", keyword, "乙公司", "台南市", "", "", "", ""),
+                JobListing(
+                    "104", "taipei", "Python 工程師", "甲公司", "台北市", "", "", "Python API", ""
+                ),
+                JobListing(
+                    "104", "tainan", "AI 工程師", "乙公司", "台南市", "", "", "機器學習", ""
+                ),
             ]
 
     app = create_app(
@@ -396,6 +400,52 @@ def test_search_filters_results_by_selected_city() -> None:
         )
     assert response.status_code == 200
     assert {item["location"] for item in response.json()["results"]} == {"台北市", "台南市"}
+
+
+def test_search_only_returns_supported_python_ai_engineering_jobs() -> None:
+    class MixedProvider:
+        def search(self, keyword: str) -> list[JobListing]:
+            return [
+                JobListing(
+                    "1111", "python", "Python 後端工程師", "甲公司", "台北市", "2 年", "",
+                    "FastAPI", "https://example.test/python"
+                ),
+                JobListing(
+                    "1111", "senior", "Python 後端工程師", "乙公司", "台北市", "5 年以上", "",
+                    "FastAPI", "https://example.test/senior"
+                ),
+                JobListing(
+                    "1111", "marketing", "AI 行銷專員", "丙公司", "台北市", "不拘", "",
+                    "行銷", "https://example.test/marketing"
+                ),
+            ]
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=MixedProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "member@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        response = client.post("/api/v1/jobs/search", json={"keyword": "工程師"})
+
+    assert response.status_code == 200
+    assert [item["external_id"] for item in response.json()["results"]] == ["python", "senior"]
 
 
 def test_member_can_import_pasted_job_content() -> None:

@@ -63,6 +63,10 @@ export function JobsPanel() {
             ? "部分頁面受驗證機制阻擋，結果可能不完整"
             : "暫時無法使用"}`);
       if (unavailable.length > 0) setMessage(unavailable.join("；"));
+      if (search.results.length === 0) {
+        const emptyMessage = "沒有符合 Python／AI 工程職類的職缺；請調整關鍵字或工作地點後重試。";
+        setMessage((current) => current ? `${current}；${emptyMessage}` : emptyMessage);
+      }
       setCurrentPage(1);
       setLocalFilter("");
       setSelected(null);
@@ -250,11 +254,11 @@ export function JobsPanel() {
       </details>
       {isAnalysing && <p className="analysis-loading" role="status">正在載入 AI 履歷匹配分析…</p>}
       {analysis !== null && (
-        <section className="analysis-panel" aria-label="履歷匹配度分析">
+        <section className="analysis-panel" aria-label="初步履歷匹配分析">
           <div className="analysis-heading">
             <div>
               <p className="eyebrow">AI 分析報告</p>
-              <h3>履歷匹配分析結果</h3>
+              <h3>初步履歷匹配分析結果</h3>
             </div>
             <span className="analysis-status">分析完成</span>
           </div>
@@ -263,7 +267,7 @@ export function JobsPanel() {
             <thead><tr><th>分析項目</th><th>分析結果</th></tr></thead>
             <tbody>
               <tr><th>本次分析職缺</th><td>{analysis.job_title || "未提供職缺名稱"}</td></tr>
-              <tr><th>履歷匹配度</th><td className="analysis-score">{analysis.score}%</td></tr>
+              <tr><th>初步匹配建議</th><td className="analysis-score">{analysis.score}%</td></tr>
               <tr><th>履歷技能</th><td>{analysis.resume_skills.join("、") || "沒有辨識到技能"}</td></tr>
               <tr><th>職缺要求技能</th><td>{analysis.required_skills.join("、") || "沒有辨識到技能要求"}</td></tr>
               <tr><th>具體改善建議</th><td><ul className="analysis-list">{analysis.improvement_suggestions.map((item) => <li key={item}>{item}</li>)}</ul></td></tr>

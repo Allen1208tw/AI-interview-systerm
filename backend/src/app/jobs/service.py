@@ -46,7 +46,7 @@ class JobSearchService:
             results = _deduplicate_listings(self.provider.search(cleaned))
             selected_locations = [item.strip() for item in (locations or []) if item.strip()]
             if selected_locations:
-                return [
+                results = [
                     item
                     for item in results
                     if any(
@@ -54,7 +54,7 @@ class JobSearchService:
                         for location in selected_locations
                     )
                 ]
-            return results
+            return [item for item in results if _is_supported_python_ai_listing(item)]
         except Exception as error:
             raise JobSearchError(503, "職缺來源暫時無法使用") from error
 
@@ -301,6 +301,35 @@ def _deduplicate_listings(listings: list[JobListing]) -> list[JobListing]:
 
 def _normalise_dedupe_text(value: str) -> str:
     return re.sub(r"[^\w\u4e00-\u9fff]+", "", value.casefold())
+
+
+def _is_supported_python_ai_listing(listing: JobListing) -> bool:
+    """Keep the MVP search focused on Python/AI engineering roles."""
+    text = " ".join([listing.title, listing.summary]).casefold()
+    role_markers = (
+        "工程師",
+        "engineer",
+        "developer",
+        "開發",
+        "資料工程",
+        "data engineer",
+        "資料科學",
+        "data scientist",
+        "機器學習",
+    )
+    specialty_markers = (
+        "python",
+        "人工智慧",
+        "machine learning",
+        "深度學習",
+        "資料分析",
+        "data analysis",
+        "data science",
+    )
+    has_ai_marker = re.search(r"\bai\b", text) is not None
+    return any(marker in text for marker in role_markers) and (
+        any(marker in text for marker in specialty_markers) or has_ai_marker
+    )
 
 
 def _job_text(job: SelectedJob) -> str:

@@ -47,4 +47,17 @@ describe("JobsPanel Goal 6 local filtering", () => {
     expect(screen.getByText("Data Engineer")).toBeInTheDocument();
     expect(searchJobs).toHaveBeenCalledTimes(1);
   });
+
+  it("explains the supported role scope when search finds no eligible jobs", async () => {
+    vi.mocked(searchJobs).mockResolvedValueOnce({
+      results: [], source_status: { "1111": "partially_blocked" },
+    });
+    render(<JobsPanel />);
+
+    fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Python" } });
+    fireEvent.click(screen.getByRole("button", { name: /搜尋職缺/ }));
+
+    expect(await screen.findByText(/部分頁面受驗證機制阻擋/)).toBeInTheDocument();
+    expect(screen.getByText(/Python／AI 工程職類/)).toBeInTheDocument();
+  });
 });
