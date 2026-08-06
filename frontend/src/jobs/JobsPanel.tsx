@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { listVersions } from "../documents/api";
-import { analyseJob, importJob, loadJobDetails, searchJobs, selectJob, type JobListing } from "./api";
+import {
+  analyseJob,
+  importJob,
+  InformationIssuesError,
+  loadJobDetails,
+  searchJobs,
+  selectJob,
+  type InformationIssue,
+  type JobAnalysis,
+  type JobListing,
+} from "./api";
 
 const TAIWAN_LOCATIONS = [
   "台北市", "新北市", "桃園市", "台中市", "台南市", "高雄市", "新竹市", "新竹縣",
@@ -12,6 +22,28 @@ const TAIWAN_LOCATIONS = [
 type SortKey = "title" | "location" | "experience" | "salary" | "company";
 const PAGE_SIZE = 10;
 const jobKey = (job: JobListing) => `${job.source}:${job.external_id}`;
+
+const selectedJobMissingIssue: InformationIssue = {
+  code: "selected_job_missing",
+  severity: "blocking",
+  status: "blocking",
+  message: "尚未選定職缺。",
+  impact: "缺少職缺內容，無法判斷匹配情況。",
+  source: "job",
+  remedy: "請從搜尋結果選定職缺，或使用手動匯入入口。",
+  evidence: [],
+};
+
+const resumeVersionMissingIssue: InformationIssue = {
+  code: "resume_version_missing",
+  severity: "blocking",
+  status: "blocking",
+  message: "尚未選擇可分析的履歷版本。",
+  impact: "缺少履歷內容，無法進行職缺匹配分析。",
+  source: "resume",
+  remedy: "請先上傳或選擇一份履歷版本。",
+  evidence: [],
+};
 
 export function JobsPanel() {
   const [keyword, setKeyword] = useState("");
@@ -24,13 +56,8 @@ export function JobsPanel() {
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [externalAiConsent, setExternalAiConsent] = useState(false);
-  const [analysis, setAnalysis] = useState<{
-    job_title: string; job_language_requirement: string;
-    score: number; matched_terms: string[]; missing_terms: string[];
-    resume_skills: string[]; required_skills: string[]; explanation: string;
-    improvement_suggestions: string[]; education_assessment: string; language_assessment: string;
-    education_evidence: string[]; language_evidence: string[]; job_requirement_evidence: string[];
-  } | null>(null);
+  const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
+  const [informationIssues, setInformationIssues] = useState<InformationIssue[]>([]);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
   const [pastedContent, setPastedContent] = useState("");
@@ -56,6 +83,7 @@ export function JobsPanel() {
       requestedDetails.current.clear();
       setDetailStatus({});
       setResults(search.results);
+      setInformationIssues(search.information_issues ?? []);
       const unavailable = Object.entries(search.source_status)
         .filter(([, status]) => status !== "ok")
         .map(([source, status]) => `${source}：${status === "blocked"
@@ -74,6 +102,7 @@ export function JobsPanel() {
       setSelectedJobId(null);
       setExternalAiConsent(false);
     } catch (error) {
+      setInformationIssues([]);
       setMessage(error instanceof Error ? error.message : "職缺搜尋失敗");
     } finally {
       setBusy(false);
@@ -107,8 +136,19 @@ export function JobsPanel() {
   );
   const sortIndicator = (key: SortKey) => sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : "";
   const resumeLanguageEvidence = analysis?.language_evidence
-    .filter((item) => !item.startsWith("職缺要求："))
-    .map((item) => item.replace(/^履歷證據：/, "")) ?? [];
+    .filter((item) => !item.startsWith("職缺原文："))
+    .map((item) => item.replace(/^履歷原文：/, "")) ?? [];
+  const preAnalysisIssues = useMemo(() => {
+    if (results.length === 0) return [];
+    if (selectedJobId === null) return [selectedJobMissingIssue];
+    return hasResumeVersion ? [] : [resumeVersionMissingIssue];
+  }, [hasResumeVersion, results.length, selectedJobId]);
+  const displayedInformationIssues = [
+    ...informationIssues,
+    ...preAnalysisIssues.filter((issue) => (
+      !informationIssues.some((current) => current.code === issue.code)
+    )),
+  ];
 
   useEffect(() => {
     const pending = visibleResults.filter((job) => (
@@ -156,6 +196,7 @@ export function JobsPanel() {
       setResults((current) => [chosen, ...current]);
       setSelected(chosen.external_id);
       setSelectedJobId(chosen.id ?? null);
+      setInformationIssues([]);
       setExternalAiConsent(false);
       setPastedTitle("");
       setPastedUrl("");
@@ -174,6 +215,7 @@ export function JobsPanel() {
       const chosen = await selectJob(job);
       setSelected(job.external_id);
       setSelectedJobId(chosen.id ?? null);
+      setInformationIssues([]);
       setExternalAiConsent(false);
       setResults((current) => current.map((item) => (
         item.source === job.source && item.external_id === job.external_id ? chosen : item
@@ -200,7 +242,11 @@ export function JobsPanel() {
       if (versions.length === 0) throw new Error("請先上傳履歷");
       const result = await analyseJob(jobId, versions[0].id);
       setAnalysis(result);
+      setInformationIssues(result.information_issues ?? []);
     } catch (error) {
+      if (error instanceof InformationIssuesError) {
+        setInformationIssues(error.informationIssues);
+      }
       setMessage(error instanceof Error ? error.message : "履歷分析失敗");
     } finally {
       setIsAnalysing(false);
@@ -238,6 +284,29 @@ export function JobsPanel() {
         {busy ? "搜尋中，請稍候…" : "搜尋職缺"}
       </button>
       {message && <p className="notice" role="status">{message}</p>}
+      {displayedInformationIssues.length > 0 && (
+        <section className="information-issues" aria-label="資料完整度與下一步">
+          <h3>資料完整度與下一步</h3>
+          <ul>
+            {displayedInformationIssues.map((issue) => (
+              <li key={`${issue.code}:${issue.source}`}>
+                <div className="issue-heading">
+                  <span className={`issue-status issue-status-${issue.status ?? issue.severity}`}>
+                    {issue.status === "needs_strengthening"
+                      ? "待補強"
+                      : issue.severity === "blocking" ? "阻止分析" : "無法確認"}
+                  </span>
+                  <strong>{issue.message}</strong>
+                </div>
+                <p>來源：{issue.source}</p>
+                <p>影響：{issue.impact}</p>
+                {(issue.evidence?.length ?? 0) > 0 && <p>依據：{issue.evidence?.join("、")}</p>}
+                <p>下一步：{issue.remedy}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {results.length > 0 && (
         <label>
           在目前結果中篩選

@@ -12,7 +12,7 @@ from app.jobs.provider import (
     _extract_detail_counts,
     _is_allowed_1111_job_url,
 )
-from app.jobs.service import _complete_assessment
+from app.jobs.service import _complete_assessment, source_status_issues
 from app.main import create_app
 
 
@@ -313,6 +313,7 @@ def test_member_can_search_jobs_by_keyword() -> None:
         "keyword": "Python",
         "locations": [],
         "source_status": {},
+        "information_issues": [],
         "results": [
             {
                 "source": "104",
@@ -331,6 +332,51 @@ def test_member_can_search_jobs_by_keyword() -> None:
             }
         ],
     }
+
+
+def test_search_returns_actionable_information_issue_when_1111_is_blocked() -> None:
+    class BlockedProvider(FakeJobProvider):
+        last_status = {"1111": "blocked"}
+
+        def search(self, keyword: str) -> list[JobListing]:
+            return []
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=BlockedProvider(),
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "blocked@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "blocked@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "blocked@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+
+        response = client.post("/api/v1/jobs/search", json={"keyword": "Python"})
+
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+    issue = response.json()["information_issues"][0]
+    assert issue["code"] == "job_source_blocked"
+    assert issue["source"] == "1111"
+    assert "調整關鍵字或工作地點" in issue["remedy"]
+    assert "貼上標題、原始連結與完整內容" in issue["remedy"]
+
+
+def test_source_status_issues_ignore_sources_outside_ticket_scope() -> None:
+    assert source_status_issues({"104": "blocked"}) == []
 
 
 def test_empty_keyword_is_rejected() -> None:
@@ -651,6 +697,207 @@ def test_analysis_boundary_receives_complete_resume_and_job() -> None:
     assert "3 年" in captured["job"]
     assert response.json()["score"] == 88
     assert response.json()["explanation"] == "履歷具備 Python，缺少 Kubernetes。"
+
+
+def test_analysis_returns_all_blocking_information_issues_without_calling_analyzer() -> None:
+    analyzer_calls = 0
+
+    def analyzer(resume: str, job: str) -> dict[str, object]:
+        nonlocal analyzer_calls
+        analyzer_calls += 1
+        return {}
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+        job_analyzer=analyzer,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "missing@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "missing@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "missing@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+
+        response = client.post("/api/v1/jobs/analyze", json={})
+
+    assert response.status_code == 422
+    issues = response.json()["detail"]["information_issues"]
+    assert {issue["code"] for issue in issues} == {
+        "resume_version_missing",
+        "selected_job_missing",
+    }
+    assert all(issue["severity"] == "blocking" for issue in issues)
+    assert all(
+        set(issue) >= {"code", "severity", "message", "impact", "source", "remedy"}
+        for issue in issues
+    )
+    assert analyzer_calls == 0
+
+
+def test_analysis_reports_unknown_evidence_and_skill_to_strengthen() -> None:
+    def analyzer(resume: str, job: str) -> dict[str, object]:
+        return {
+            "score": 35,
+            "matched_terms": [],
+            "missing_terms": ["Python"],
+            "resume_skills": [],
+            "required_skills": ["Python"],
+            "explanation": "履歷未出現職缺要求的 Python 證據。",
+            "improvement_suggestions": ["補充 Python 專案成果。"],
+            "education_assessment": "",
+            "language_assessment": "",
+            "education_evidence": [],
+            "language_evidence": [],
+            "job_requirement_evidence": ["Python"],
+        }
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+        job_analyzer=analyzer,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "unknown@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "unknown@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "unknown@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "資料工程工作經驗", "source_type": "text"},
+        ).json()
+        selected = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "pasted",
+                "external_id": "evidence-job",
+                "title": "資料工程師",
+                "company": "示範公司",
+                "location": "台北市",
+                "experience": "",
+                "salary": "",
+                "summary": "學歷要求：碩士以上\n[外語能力] 英文\n[電腦專長] Python",
+                "url": "https://example.com/evidence-job",
+            },
+        ).json()
+
+        response = client.post(
+            "/api/v1/jobs/analyze",
+            json={"selected_job_id": selected["id"], "resume_version_id": resume["id"]},
+        )
+
+    assert response.status_code == 200
+    issues = {issue["code"]: issue for issue in response.json()["information_issues"]}
+    assert issues["education_evidence_unknown"]["severity"] == "unknown"
+    assert issues["education_evidence_unknown"]["evidence"] == [
+        "職缺原文：學歷要求：碩士以上"
+    ]
+    assert issues["language_evidence_unknown"]["severity"] == "unknown"
+    assert issues["language_evidence_unknown"]["evidence"] == [
+        "職缺原文：[外語能力] 英文"
+    ]
+    assert issues["skill_evidence_missing"]["status"] == "needs_strengthening"
+    assert issues["skill_evidence_missing"]["evidence"] == [
+        "職缺原文：[電腦專長] Python"
+    ]
+    assert "不具備" not in issues["skill_evidence_missing"]["message"]
+
+
+def test_analysis_blocks_empty_or_unrecognizable_job_content_before_analyzer() -> None:
+    analyzer_calls = 0
+
+    def analyzer(resume: str, job: str) -> dict[str, object]:
+        nonlocal analyzer_calls
+        analyzer_calls += 1
+        return {}
+
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=FakeMailer(),
+        now=lambda: datetime(2026, 8, 1, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+        job_search_provider=FakeJobProvider(),
+        job_analyzer=analyzer,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "content@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify",
+            json={"email": "content@example.com", "code": "482913"},
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "content@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "Python 工程師", "source_type": "text"},
+        ).json()
+        responses = []
+        for suffix, content in (("empty", ""), ("unclear", "公司文化與福利介紹")):
+            selected = client.post(
+                "/api/v1/jobs/select",
+                json={
+                    "source": "pasted",
+                    "external_id": f"content-{suffix}",
+                    "title": "工程師",
+                    "company": "示範公司",
+                    "location": "台北市",
+                    "experience": "",
+                    "salary": "",
+                    "summary": content,
+                    "url": f"https://example.com/content-{suffix}",
+                },
+            ).json()
+            responses.append(
+                client.post(
+                    "/api/v1/jobs/analyze",
+                    json={
+                        "selected_job_id": selected["id"],
+                        "resume_version_id": resume["id"],
+                    },
+                )
+            )
+
+    assert [response.status_code for response in responses] == [422, 422]
+    assert {issue["code"] for issue in responses[0].json()["detail"]["information_issues"]} == {
+        "job_content_missing",
+        "job_requirements_unrecognizable",
+    }
+    assert [
+        issue["code"] for issue in responses[1].json()["detail"]["information_issues"]
+    ] == ["job_requirements_unrecognizable"]
+    assert analyzer_calls == 0
 
 
 def test_empty_ai_assessment_fields_are_completed_with_actionable_guidance() -> None:

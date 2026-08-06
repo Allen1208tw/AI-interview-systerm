@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import cast
 
 from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
@@ -6,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.auth.service import AuthError, AuthService
 
 from .provider import JobListing, JobSearchProvider
-from .service import JobSearchError, JobSearchService
+from .service import JobSearchError, JobSearchService, source_status_issues
 
 
 class JobSearchRequest(BaseModel):
@@ -42,8 +43,8 @@ class JobDetailsRequest(BaseModel):
 
 
 class JobAnalyseRequest(BaseModel):
-    selected_job_id: int = Field(gt=0)
-    resume_version_id: int = Field(gt=0)
+    selected_job_id: int | None = Field(default=None, gt=0)
+    resume_version_id: int | None = Field(default=None, gt=0)
 
 
 def create_jobs_router(
@@ -63,10 +64,12 @@ def create_jobs_router(
             )
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error
+        source_status = cast(dict[str, str], getattr(job_provider, "last_status", {}))
         return {
             "keyword": payload.keyword.strip(),
             "locations": payload.locations,
-            "source_status": getattr(job_provider, "last_status", {}),
+            "source_status": source_status,
+            "information_issues": source_status_issues(source_status),
             "results": [item.serialise() for item in results],
         }
 

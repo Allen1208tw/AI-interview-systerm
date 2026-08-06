@@ -3,6 +3,7 @@ import re
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from typing import Literal, TypedDict
 
 from sqlalchemy import select
 
@@ -15,10 +16,25 @@ from .provider import JobListing, JobSearchProvider
 
 
 class JobSearchError(Exception):
-    def __init__(self, status_code: int, detail: str) -> None:
+    def __init__(self, status_code: int, detail: object) -> None:
         self.status_code = status_code
         self.detail = detail
-        super().__init__(detail)
+        super().__init__(str(detail))
+
+
+IssueSeverity = Literal["blocking", "unknown"]
+IssueStatus = Literal["blocking", "unknown", "needs_strengthening"]
+
+
+class InformationIssue(TypedDict):
+    code: str
+    severity: IssueSeverity
+    status: IssueStatus
+    message: str
+    impact: str
+    source: str
+    remedy: str
+    evidence: list[str]
 
 
 class JobSearchService:
@@ -139,27 +155,41 @@ class JobSearchService:
             return list(executor.map(load_detail, listings))
 
     def analyse(
-        self, token: str | None, selected_job_id: int, resume_version_id: int
+        self,
+        token: str | None,
+        selected_job_id: int | None,
+        resume_version_id: int | None,
     ) -> dict[str, object]:
         try:
             user = self.auth.authenticate(token)
         except AuthError as error:
             raise JobSearchError(error.status_code, error.detail) from error
         with self.auth.sessions.begin() as db:
-            job = db.scalar(
-                select(SelectedJob).where(
-                    SelectedJob.id == selected_job_id, SelectedJob.user_id == user.id
+            job = (
+                db.scalar(
+                    select(SelectedJob).where(
+                        SelectedJob.id == selected_job_id,
+                        SelectedJob.user_id == user.id,
+                    )
                 )
+                if selected_job_id is not None
+                else None
             )
-            resume = db.scalar(
-                select(DocumentVersion).where(
-                    DocumentVersion.id == resume_version_id,
-                    DocumentVersion.user_id == user.id,
-                    DocumentVersion.kind == "resume",
+            resume = (
+                db.scalar(
+                    select(DocumentVersion).where(
+                        DocumentVersion.id == resume_version_id,
+                        DocumentVersion.user_id == user.id,
+                        DocumentVersion.kind == "resume",
+                    )
                 )
+                if resume_version_id is not None
+                else None
             )
-            if job is None or resume is None:
-                raise JobSearchError(404, "找不到選定職缺或履歷版本")
+            missing_context = _missing_analysis_context(job is not None, resume is not None)
+            if missing_context:
+                raise JobSearchError(422, {"information_issues": missing_context})
+            assert job is not None and resume is not None
             enrich = getattr(self.provider, "enrich", None)
             if enrich is not None and job.source == "1111":
                 # Previously selected jobs may only contain the old search-card
@@ -187,9 +217,12 @@ class JobSearchService:
                 job.salary = refreshed.salary
                 job.summary = refreshed.summary
                 job.url = refreshed.url
+            blocking_issues = _job_content_issues(job.summary)
+            if blocking_issues:
+                raise JobSearchError(422, {"information_issues": blocking_issues})
+            job_text = _job_text(job)
             if self.analyzer is not None:
                 try:
-                    job_text = _job_text(job)
                     result = self.analyzer(resume.parsed_text, job_text)
                 except OpenAIAnalysisError as error:
                     raise JobSearchError(503, str(error)) from error
@@ -197,6 +230,9 @@ class JobSearchService:
                     result,
                     resume.parsed_text,
                     job_text,
+                )
+                result["information_issues"] = _evidence_issues(
+                    resume.parsed_text, job_text
                 )
                 analysis = JobAnalysis(
                     user_id=user.id, selected_job_id=job.id, resume_version_id=resume.id,
@@ -218,12 +254,6 @@ class JobSearchService:
                     **result,
                 }
             required = _skill_terms(job.summary)
-            if not required:
-                required = _skill_terms(
-                    " ".join([job.title, job.company, job.location, job.experience, job.salary])
-                )
-            if not required:
-                required = _terms(job.summary or job.title)
             available = _skill_terms(resume.parsed_text) or _terms(resume.parsed_text)
             matched = sorted(required & available)
             missing = sorted(required - available)
@@ -243,7 +273,7 @@ class JobSearchService:
             )
             db.add(analysis)
             db.flush()
-            return {
+            result = {
                 "id": analysis.id,
                 "selected_job_id": job.id,
                 "resume_version_id": resume.id,
@@ -270,6 +300,10 @@ class JobSearchService:
                 "language_evidence": language_terms,
                 "job_requirement_evidence": sorted(required),
             }
+            result["information_issues"] = _evidence_issues(
+                resume.parsed_text, job_text
+            )
+            return result
 
 
 def _terms(text: str) -> set[str]:
@@ -342,6 +376,208 @@ def _job_text(job: SelectedJob) -> str:
     return "\n".join(part for part in sections if part)
 
 
+def _issue(
+    code: str,
+    severity: IssueSeverity,
+    message: str,
+    impact: str,
+    source: str,
+    remedy: str,
+    *,
+    status: IssueStatus,
+    evidence: list[str],
+) -> InformationIssue:
+    return {
+        "code": code,
+        "severity": severity,
+        "status": status,
+        "message": message,
+        "impact": impact,
+        "source": source,
+        "remedy": remedy,
+        "evidence": evidence,
+    }
+
+
+def source_status_issues(statuses: dict[str, str]) -> list[InformationIssue]:
+    issues: list[InformationIssue] = []
+    for source, status in statuses.items():
+        if source != "1111" or status == "ok":
+            continue
+        reason = (
+            "來源被驗證機制阻擋。"
+            if status == "blocked"
+            else "部分頁面被驗證機制阻擋，結果可能不完整。"
+            if status == "partially_blocked"
+            else "來源暫時無法使用。"
+        )
+        issues.append(
+            _issue(
+                "job_source_blocked",
+                "unknown",
+                f"{source}：{reason}",
+                "目前無法確認搜尋結果是否完整。",
+                source,
+                (
+                    "請調整關鍵字或工作地點後重試；也可使用手動匯入，"
+                    "貼上標題、原始連結與完整內容。"
+                ),
+                status="unknown",
+                evidence=[],
+            )
+        )
+    return issues
+
+
+def _missing_analysis_context(
+    has_job: bool, has_resume: bool
+) -> list[InformationIssue]:
+    issues: list[InformationIssue] = []
+    if not has_resume:
+        issues.append(
+            _issue(
+                "resume_version_missing",
+                "blocking",
+                "尚未選擇可分析的履歷版本。",
+                "缺少履歷內容，無法進行職缺匹配分析。",
+                "resume",
+                "請先上傳或選擇一份履歷版本。",
+                status="blocking",
+                evidence=[],
+            )
+        )
+    if not has_job:
+        issues.append(
+            _issue(
+                "selected_job_missing",
+                "blocking",
+                "尚未選定職缺。",
+                "缺少職缺內容，無法判斷匹配情況。",
+                "job",
+                "請從搜尋結果選定職缺，或使用手動匯入入口。",
+                status="blocking",
+                evidence=[],
+            )
+        )
+    return issues
+
+
+def _job_content_issues(job_content: str) -> list[InformationIssue]:
+    issues: list[InformationIssue] = []
+    if not job_content.strip():
+        issues.append(
+            _issue(
+                "job_content_missing",
+                "blocking",
+                "選定職缺沒有正文內容。",
+                "無法從職缺原文辨識學歷、外語或技能要求。",
+                "job",
+                "請重新取得職缺詳情，或貼上標題、原始連結與完整內容。",
+                status="blocking",
+                evidence=[],
+            )
+        )
+    if not _has_recognisable_requirement(job_content):
+        issues.append(
+            _issue(
+                "job_requirements_unrecognizable",
+                "blocking",
+                "職缺正文沒有可辨識的學歷、外語或技能要求。",
+                "無法建立有依據的初步匹配分析。",
+                "job",
+                "請貼上包含任職要求的完整職缺內容。",
+                status="blocking",
+                evidence=[],
+            )
+        )
+    return issues
+
+
+def _has_recognisable_requirement(job_text: str) -> bool:
+    return bool(
+        _skill_terms(job_text)
+        or _job_degree_requirement(job_text)
+        or _job_language_requirement(job_text)
+    )
+
+
+def _evidence_issues(resume_text: str, job_text: str) -> list[InformationIssue]:
+    issues: list[InformationIssue] = []
+    required_degree = _job_degree_requirement(job_text)
+    if required_degree is not None and _highest_degree(resume_text) is None:
+        issues.append(
+            _issue(
+                "education_evidence_unknown",
+                "unknown",
+                "職缺明示學歷門檻，但履歷沒有可辨識的最高學位，無法確認是否符合。",
+                "學歷條件不納入確定的符合或不符合結論。",
+                "resume",
+                "請在履歷補上最高學位、學校、科系與畢業年份。",
+                status="unknown",
+                evidence=[
+                    "職缺原文："
+                    + _first_matching_line(job_text, (r"學歷要求", r"教育程度"))
+                ],
+            )
+        )
+    language_requirement = _job_language_requirement(job_text)
+    if language_requirement and not _language_terms(resume_text):
+        issues.append(
+            _issue(
+                "language_evidence_unknown",
+                "unknown",
+                "職缺明示外語要求，但履歷沒有可辨識的語言、檢定或使用經驗。",
+                "外語條件目前無法確認。",
+                "resume",
+                "請補上語言能力、檢定成績或實際使用經驗。",
+                status="unknown",
+                evidence=[
+                    "職缺原文："
+                    + _first_matching_line(
+                        job_text,
+                        (r"外語能力", r"外語要求", r"語言能力", r"語言要求"),
+                    )
+                ],
+            )
+        )
+    missing_skills = sorted(_skill_terms(job_text) - _skill_terms(resume_text))
+    if missing_skills:
+        labels = "、".join(missing_skills)
+        issues.append(
+            _issue(
+                "skill_evidence_missing",
+                "unknown",
+                f"履歷未出現 {labels} 的可辨識證據，目前列為待補強。",
+                "這些技能不列入已確認的符合項目，但不會阻止初步分析。",
+                "resume",
+                "請補上相關專案、工作成果、課程或作品連結。",
+                status="needs_strengthening",
+                evidence=[
+                    f"職缺原文：{line}"
+                    for line in _matching_lines_for_terms(job_text, missing_skills)
+                ],
+            )
+        )
+    return issues
+
+
+def _first_matching_line(text: str, patterns: tuple[str, ...]) -> str:
+    for line in text.splitlines():
+        cleaned = line.strip()
+        if cleaned and any(re.search(pattern, cleaned, re.I) for pattern in patterns):
+            return cleaned[:240]
+    return ""
+
+
+def _matching_lines_for_terms(text: str, terms: list[str]) -> list[str]:
+    return _unique_strings(
+        line.strip()[:240]
+        for line in text.splitlines()
+        if line.strip()
+        and any(re.search(re.escape(term), line, re.I) for term in terms)
+    )
+
+
 
 
 def _skill_terms(text: str) -> set[str]:
@@ -407,14 +643,20 @@ def _complete_assessment(
     resume_degree = _highest_degree(resume_text)
     if required_degree is not None:
         required_name, required_rank = required_degree
+        job_degree_line = _first_matching_line(
+            job_text, (r"學歷要求", r"教育程度")
+        )
         if resume_degree is None:
             education = (
                 f"職缺最低學歷要求：{required_name}。履歷未提供可辨識的最高學位，"
                 "因此無法確認是否符合。"
             )
-            result["education_evidence"] = [f"職缺要求：{required_name}"]
+            result["education_evidence"] = [f"職缺原文：{job_degree_line}"]
         else:
             resume_name, resume_rank = resume_degree
+            resume_degree_line = _first_matching_line(
+                resume_text, (re.escape(resume_name),)
+            )
             verdict = (
                 "未達職缺最低學歷要求"
                 if resume_rank < required_rank
@@ -425,7 +667,8 @@ def _complete_assessment(
                 f"結論：{verdict}。"
             )
             result["education_evidence"] = [
-                f"職缺要求：{required_name}", f"履歷證據：{resume_name}",
+                f"職缺原文：{job_degree_line}",
+                f"履歷原文：{resume_degree_line}",
             ]
     elif not education or education in {"未提供足夠學歷資訊", "未提供"}:
         education = (
@@ -433,30 +676,34 @@ def _complete_assessment(
             if education_terms
             else "履歷未提供可辨識的學歷背景；請補上最高學歷、科系、畢業年份及相關課程。"
         )
-    job_language = _structured_section(job_text, "外語能力")
+    job_language = _job_language_requirement(job_text)
     if job_language:
+        job_language_line = _first_matching_line(
+            job_text,
+            (r"外語能力", r"外語要求", r"語言能力", r"語言要求"),
+        )
         if language_terms:
             language = (
                 f"職缺外語要求：{job_language}。履歷可辨識外語證據：{'、'.join(language_terms)}。"
                 "請依各項聽、說、讀、寫要求確認是否足夠。"
             )
             result["language_evidence"] = [
-                f"職缺要求：{job_language}",
-                *[f"履歷證據：{term}" for term in language_terms],
+                f"職缺原文：{job_language_line}",
+                *[f"履歷原文：{term}" for term in language_terms],
             ]
         else:
             language = (
                 f"職缺外語要求：{job_language}。履歷未提供可辨識的外語能力，"
                 "無法確認是否符合。"
             )
-            result["language_evidence"] = [f"職缺要求：{job_language}"]
+            result["language_evidence"] = [f"職缺原文：{job_language_line}"]
     elif language_terms:
         language = (
             f"職缺未列明外語能力要求。履歷可辨識外語證據：{'、'.join(language_terms)}。"
             "本次僅能確認履歷已有外語資訊，無法判定是否符合未明示的職缺門檻。"
         )
         result["language_evidence"] = [
-            *[f"履歷證據：{term}" for term in language_terms],
+            *[f"履歷原文：{term}" for term in language_terms],
         ]
     else:
         language = (
@@ -472,7 +719,9 @@ def _complete_assessment(
     if not _string_list(result.get("language_evidence")):
         result["language_evidence"] = language_terms
     if not _string_list(result.get("job_requirement_evidence")):
-        result["job_requirement_evidence"] = sorted(_skill_terms(job_text))
+        result["job_requirement_evidence"] = _matching_lines_for_terms(
+            job_text, sorted(_skill_terms(job_text))
+        )
     return result
 
 
@@ -487,6 +736,18 @@ def _highest_degree(text: str) -> tuple[str, int] | None:
 def _job_degree_requirement(text: str) -> tuple[str, int] | None:
     match = re.search(r"(?:\[?(?:學歷要求|教育程度)\]?\s*[:：]?\s*)([^\n]{0,120})", text)
     return _highest_degree(match.group(1)) if match else None
+
+
+def _job_language_requirement(text: str) -> str:
+    structured = _structured_section(text, "外語能力")
+    if structured:
+        return structured
+    match = re.search(
+        r"(?:外語能力|外語要求|語言能力|語言要求)\s*[:：]?\s*([^\n]{1,120})",
+        text,
+        re.I,
+    )
+    return " ".join(match.group(1).split()) if match else ""
 
 
 def _structured_section(text: str, label: str) -> str:

@@ -109,6 +109,63 @@ button:disabled {
   align-items: center;
 }
 
+.information-issues {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #d7dee8;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+}
+
+.information-issues h3 {
+  margin-top: 0;
+}
+
+.information-issues ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.information-issues li {
+  padding: 0.9rem;
+  border-left: 4px solid #64748b;
+  border-radius: 0.45rem;
+  background: white;
+}
+
+.information-issues p {
+  margin: 0.35rem 0 0;
+}
+
+.issue-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.issue-status {
+  flex: 0 0 auto;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.issue-status-blocking {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.issue-status-needs_strengthening {
+  background: #fef3c7;
+  color: #92400e;
+}
+
 .field-hint {
   display: block;
   color: #52627a;

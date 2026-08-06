@@ -13,16 +13,68 @@ export type JobListing = {
   applicant_count_kind?: "search_range" | "detail_exact" | "unavailable";
 };
 
-export async function searchJobs(keyword: string, locations: string[]): Promise<{ results: JobListing[]; source_status: Record<string, string> }> {
+export type InformationIssue = {
+  code: string;
+  severity: "blocking" | "unknown";
+  status?: "blocking" | "unknown" | "needs_strengthening";
+  message: string;
+  impact: string;
+  source: string;
+  remedy: string;
+  evidence?: string[];
+};
+
+export class InformationIssuesError extends Error {
+  informationIssues: InformationIssue[];
+
+  constructor(message: string, informationIssues: InformationIssue[]) {
+    super(message);
+    this.name = "InformationIssuesError";
+    this.informationIssues = informationIssues;
+  }
+}
+
+export type JobAnalysis = {
+  job_title: string;
+  job_language_requirement: string;
+  score: number;
+  matched_terms: string[];
+  missing_terms: string[];
+  resume_skills: string[];
+  required_skills: string[];
+  explanation: string;
+  improvement_suggestions: string[];
+  education_assessment: string;
+  language_assessment: string;
+  education_evidence: string[];
+  language_evidence: string[];
+  job_requirement_evidence: string[];
+  information_issues: InformationIssue[];
+};
+
+export async function searchJobs(keyword: string, locations: string[]): Promise<{
+  results: JobListing[];
+  source_status: Record<string, string>;
+  information_issues?: InformationIssue[];
+}> {
   const response = await fetch("/api/v1/jobs/search", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify({ keyword, locations }),
   });
-  const body = (await response.json()) as { detail?: string; results?: JobListing[]; source_status?: Record<string, string> };
+  const body = (await response.json()) as {
+    detail?: string;
+    results?: JobListing[];
+    source_status?: Record<string, string>;
+    information_issues?: InformationIssue[];
+  };
   if (!response.ok) throw new Error(body.detail ?? "職缺搜尋失敗");
-  return { results: body.results ?? [], source_status: body.source_status ?? {} };
+  return {
+    results: body.results ?? [],
+    source_status: body.source_status ?? {},
+    information_issues: body.information_issues ?? [],
+  };
 }
 
 export async function loadJobDetails(jobs: JobListing[]): Promise<JobListing[]> {
@@ -61,46 +113,25 @@ export async function selectJob(job: JobListing): Promise<JobListing> {
   return body;
 }
 
-export async function analyseJob(selectedJobId: number, resumeVersionId: number): Promise<{
-  job_title: string;
-  job_language_requirement: string;
-  score: number;
-  matched_terms: string[];
-  missing_terms: string[];
-  resume_skills: string[];
-  required_skills: string[];
-  explanation: string;
-  improvement_suggestions: string[];
-  education_assessment: string;
-  language_assessment: string;
-  education_evidence: string[];
-  language_evidence: string[];
-  job_requirement_evidence: string[];
-}> {
+export async function analyseJob(
+  selectedJobId: number,
+  resumeVersionId: number,
+): Promise<JobAnalysis> {
   const response = await fetch("/api/v1/jobs/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify({ selected_job_id: selectedJobId, resume_version_id: resumeVersionId }),
   });
-  const body = (await response.json()) as {
-    detail?: string;
-    job_title?: string;
-    job_language_requirement?: string;
-    score?: number;
-    matched_terms?: string[];
-    missing_terms?: string[];
-    resume_skills?: string[];
-    required_skills?: string[];
-    explanation?: string;
-    improvement_suggestions?: string[];
-    education_assessment?: string;
-    language_assessment?: string;
-    education_evidence?: string[];
-    language_evidence?: string[];
-    job_requirement_evidence?: string[];
+  const body = (await response.json()) as Partial<JobAnalysis> & {
+    detail?: string | { information_issues?: InformationIssue[] };
   };
-  if (!response.ok) throw new Error(body.detail ?? "履歷分析失敗");
+  if (!response.ok) {
+    const issues = typeof body.detail === "object" ? body.detail.information_issues ?? [] : [];
+    const message = typeof body.detail === "string" ? body.detail : issues[0]?.message ?? "履歷分析失敗";
+    if (issues.length > 0) throw new InformationIssuesError(message, issues);
+    throw new Error(message);
+  }
   return {
     job_title: body.job_title ?? "",
     job_language_requirement: body.job_language_requirement ?? "",
@@ -116,5 +147,6 @@ export async function analyseJob(selectedJobId: number, resumeVersionId: number)
     education_evidence: body.education_evidence ?? [],
     language_evidence: body.language_evidence ?? [],
     job_requirement_evidence: body.job_requirement_evidence ?? [],
+    information_issues: body.information_issues ?? [],
   };
 }
