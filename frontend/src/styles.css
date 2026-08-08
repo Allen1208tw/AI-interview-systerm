@@ -1,0 +1,397 @@
+:root {
+  font-family: Inter, "Noto Sans TC", system-ui, sans-serif;
+  color: #172033;
+  background: #f4f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: start center;
+  padding: 2rem 0;
+}
+
+.app-shell {
+  width: min(58rem, calc(100vw - 3rem));
+  padding: 2.5rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 1rem;
+  background: #ffffff;
+  box-shadow: 0 1rem 3rem rgb(23 32 51 / 10%);
+}
+
+.panel {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.75rem;
+  background: #f9fbfe;
+}
+
+form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 650;
+}
+
+input {
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #aebbd0;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+button {
+  width: fit-content;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  color: white;
+  background: #175cd3;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+
+.danger-button {
+  background: #b42318;
+}
+
+.auth-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.text-button {
+  padding: 0;
+  color: #175cd3;
+  background: transparent;
+}
+
+.notice,
+.privacy-note {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #eef4ff;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.checkbox {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+.information-issues {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #d7dee8;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+}
+
+.information-issues h3 {
+  margin-top: 0;
+}
+
+.information-issues ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.information-issues li {
+  padding: 0.9rem;
+  border-left: 4px solid #64748b;
+  border-radius: 0.45rem;
+  background: white;
+}
+
+.information-issues p {
+  margin: 0.35rem 0 0;
+}
+
+.issue-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.issue-status {
+  flex: 0 0 auto;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.issue-status-blocking {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.issue-status-needs_strengthening {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.field-hint {
+  display: block;
+  color: #52627a;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.location-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.45rem;
+  padding: 0.8rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.location-picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.location-picker legend {
+  padding: 0;
+  font-weight: 650;
+}
+
+.location-option {
+  display: flex;
+  grid-template-columns: none;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+}
+
+.location-option:hover {
+  background: #eef4ff;
+}
+
+.location-option input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+.table-sort {
+  width: 100%;
+  padding: 0.25rem;
+  color: #172033;
+  background: transparent;
+  text-align: left;
+}
+
+.table-sort:hover {
+  background: #eef4ff;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 1rem;
+}
+
+.pagination button {
+  min-width: 2.25rem;
+  padding: 0.45rem 0.7rem;
+}
+
+.pagination .active-page {
+  background: #0f3f91;
+}
+
+.document-preview {
+  max-height: 24rem;
+  margin: 0.75rem 0;
+  padding: 1rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.5rem;
+  background: #fff;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.skill-summary {
+  margin: 0.75rem 0;
+}
+
+.skill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.skill-list span {
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  color: #0f3f91;
+  background: #eef4ff;
+  font-size: 0.9rem;
+}
+
+.analysis-panel {
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid #cbd6e5;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 0.5rem 1.5rem rgb(23 32 51 / 7%);
+}
+
+.analysis-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.analysis-heading h3 {
+  margin: 0.2rem 0 0;
+}
+
+.eyebrow {
+  margin: 0;
+  color: #52627a;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.analysis-status {
+  padding: 0.35rem 0.65rem;
+  border-radius: 999px;
+  color: #087443;
+  background: #e8f7ef;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.analysis-loading {
+  margin: 1rem 0;
+  padding: 0.8rem 1rem;
+  border-radius: 0.5rem;
+  color: #175cd3;
+  background: #eef4ff;
+  font-weight: 650;
+}
+
+.analysis-score {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #087443;
+}
+
+.analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.analysis-table caption {
+  padding: 0.65rem 0;
+  color: #52627a;
+  text-align: left;
+  caption-side: bottom;
+  font-size: 0.9rem;
+}
+
+.analysis-table th,
+.analysis-table td {
+  padding: 0.75rem;
+  border: 1px solid #d9e1ec;
+  text-align: left;
+  vertical-align: top;
+}
+
+.analysis-table th {
+  width: 10rem;
+  background: #f4f7fb;
+}
+
+.analysis-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+@media (max-width: 40rem) {
+  .member-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.6rem, 5vw, 2.2rem);
+  line-height: 1.25;
+}
+
+.summary {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+ul {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  padding: 0.75rem 0;
+  border-top: 1px solid #e7ecf3;
+}
+
+.success {
+  color: #087443;
+}
+
+.error {
+  color: #b42318;
+}

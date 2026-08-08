@@ -15,6 +15,7 @@ data/
 uploads/
 backups/
 runtime/
+.runtime-data/
 logs/
 *.log
 *.sqlite

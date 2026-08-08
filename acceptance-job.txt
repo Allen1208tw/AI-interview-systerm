@@ -1,0 +1,9 @@
+Backend Engineer
+
+We are looking for a backend engineer experienced with Python and FastAPI.
+Requirements:
+- Three or more years of Python development
+- Familiar with REST APIs, SQL, and Docker
+- Experience with test-driven development
+
+Nice to have: cloud deployment, Redis, and CI/CD experience.

@@ -1,0 +1,10 @@
+Wang Xiao-Ming
+Backend Engineer
+
+Skills: Python, FastAPI, PostgreSQL, Docker, REST API, TDD
+Experience:
+- Built membership and access-control APIs
+- Designed document versioning and reparse workflows
+- Maintained automated tests with pytest
+
+Education: Computer Science, National Taiwan University

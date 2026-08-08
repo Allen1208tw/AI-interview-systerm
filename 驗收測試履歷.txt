@@ -1,0 +1,10 @@
+王小明
+Backend Engineer
+
+技能：Python、FastAPI、PostgreSQL、Docker、REST API、TDD
+經歷：
+- 建置會員系統與權限隔離 API
+- 設計文件版本管理與重新解析流程
+- 以 pytest 維護 90% 以上測試覆蓋率
+
+學歷：國立臺灣大學資訊工程學系
