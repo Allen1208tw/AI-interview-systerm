@@ -1,11 +1,12 @@
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, replace
 from html import unescape
 from html.parser import HTMLParser
-from typing import Protocol
+from typing import Protocol, cast
 from urllib.parse import quote_plus, urljoin, urlparse
 from urllib.request import Request, urlopen
 
@@ -32,6 +33,19 @@ class JobListing:
 
 class JobSearchProvider(Protocol):
     def search(self, keyword: str) -> list[JobListing]: ...
+
+
+class _ReadableResponse(Protocol):
+    def read(self) -> bytes: ...
+
+
+class _JobFetcher(Protocol):
+    def __call__(
+        self, request: Request, *, timeout: int
+    ) -> AbstractContextManager[_ReadableResponse]: ...
+
+
+_DEFAULT_FETCHER = cast(_JobFetcher, urlopen)
 
 
 class EmptyJobSearchProvider:
@@ -454,7 +468,12 @@ class TaiwanJobBankProvider:
     max_pages = 50
     request_timeout_seconds = 10
 
-    def __init__(self, source: str, search_url: str, fetcher=urlopen) -> None:
+    def __init__(
+        self,
+        source: str,
+        search_url: str,
+        fetcher: _JobFetcher = _DEFAULT_FETCHER,
+    ) -> None:
         self.source = source
         self.search_url = search_url
         self.fetcher = fetcher
@@ -634,7 +653,7 @@ class MultiSourceJobProvider:
             if getattr(provider, "source", None) == listing.source:
                 enrich = getattr(provider, "enrich", None)
                 if enrich is not None:
-                    return enrich(listing)
+                    return cast(Callable[[JobListing], JobListing], enrich)(listing)
         return listing
 
 

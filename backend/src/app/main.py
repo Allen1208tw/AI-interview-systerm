@@ -17,6 +17,8 @@ from app.jobs.provider import JobSearchProvider, default_job_search_provider
 from app.jobs.routes import create_jobs_router
 from app.settings import get_settings
 
+type JobAnalyzer = Callable[[str, str], dict[str, object]]
+
 
 def create_app(
     health_service: HealthService | None = None,
@@ -29,7 +31,7 @@ def create_app(
     smtp_ready: bool = False,
     settings_encryption_key: str = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
     job_search_provider: JobSearchProvider | None = None,
-    job_analyzer=None,
+    job_analyzer: JobAnalyzer | None = None,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 

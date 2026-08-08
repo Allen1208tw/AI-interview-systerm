@@ -3,7 +3,7 @@ import re
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, cast
 
 from sqlalchemy import select
 
@@ -80,7 +80,7 @@ class JobSearchService:
         except AuthError as error:
             raise JobSearchError(error.status_code, error.detail) from error
         now = self.auth.now()
-        enrich = getattr(self.provider, "enrich", None)
+        enrich = _job_enricher(self.provider)
         # 1111 search cards only provide a short summary.  A member's explicit
         # selection is the point at which fetching the full public detail is
         # justified, even when the card already contains text.
@@ -137,7 +137,7 @@ class JobSearchService:
             self.auth.authenticate(token)
         except AuthError as error:
             raise JobSearchError(error.status_code, error.detail) from error
-        enrich = getattr(self.provider, "enrich", None)
+        enrich = _job_enricher(self.provider)
         if enrich is None or not listings:
             return listings
 
@@ -190,7 +190,7 @@ class JobSearchService:
             if missing_context:
                 raise JobSearchError(422, {"information_issues": missing_context})
             assert job is not None and resume is not None
-            enrich = getattr(self.provider, "enrich", None)
+            enrich = _job_enricher(self.provider)
             if enrich is not None and job.source == "1111":
                 # Previously selected jobs may only contain the old search-card
                 # summary. Refresh public detail at analysis time so the
@@ -374,6 +374,13 @@ def _job_text(job: SelectedJob) -> str:
         job.summary,
     ]
     return "\n".join(part for part in sections if part)
+
+
+def _job_enricher(
+    provider: JobSearchProvider,
+) -> Callable[[JobListing], JobListing] | None:
+    enrich: object = getattr(provider, "enrich", None)
+    return cast(Callable[[JobListing], JobListing], enrich) if callable(enrich) else None
 
 
 def _issue(

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from cryptography.fernet import Fernet
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -68,10 +68,12 @@ class AuthService:
             engine_args["connect_args"] = {"check_same_thread": False}
             if database_url.endswith(":memory:"):
                 engine_args["poolclass"] = StaticPool
-        self.engine = create_engine(database_url, **engine_args)
-        self.sessions = sessionmaker(self.engine, expire_on_commit=False)
+        self.engine: Engine = create_engine(database_url, **engine_args)
+        self.sessions: sessionmaker[Session] = sessionmaker(
+            self.engine, expire_on_commit=False
+        )
         self.mailer = mailer
-        self.now = lambda: _normalise_time(now())
+        self.now: Callable[[], datetime] = lambda: _normalise_time(now())
         self.verification_code = verification_code
         self.smtp_ready = smtp_ready
         self.secret_pepper = secret_pepper

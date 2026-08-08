@@ -1,5 +1,6 @@
 {
     auto_https disable_redirects
+    default_sni {$APP_ADDRESS}
 }
 
 {$APP_ADDRESS}:443 {

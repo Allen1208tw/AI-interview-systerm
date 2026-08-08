@@ -100,7 +100,7 @@ def _output_text(payload: Mapping[str, object]) -> str:
                 if isinstance(content, list):
                     for part in content:
                         if isinstance(part, Mapping) and isinstance(part.get("text"), str):
-                            return part["text"]
+                            return cast(str, part["text"])
     raise OpenAIAnalysisError("OpenAI 沒有回傳分析內容")
 
 

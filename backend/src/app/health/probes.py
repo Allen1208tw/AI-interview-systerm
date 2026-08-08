@@ -1,3 +1,5 @@
+from typing import cast
+
 from redis import Redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -25,7 +27,7 @@ def build_health_service(settings: Settings) -> HealthService:
 
     def database_is_ready() -> bool:
         with engine.connect() as connection:
-            return connection.execute(text("SELECT 1")).scalar_one() == 1
+            return cast(int, connection.execute(text("SELECT 1")).scalar_one()) == 1
 
     def redis_is_ready() -> bool:
         return bool(redis_client.ping())
