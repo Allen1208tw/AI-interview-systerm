@@ -111,7 +111,7 @@ class InterviewService:
                 },
                 capabilities=capabilities,
                 current_question=_question(
-                    capabilities[0], False, job.title, job.summary, blueprint
+                    capabilities[0], False, job.title, job.summary, blueprint, repositories
                 ),
                 created_at=now,
                 expires_at=now + timedelta(hours=24),
@@ -174,6 +174,7 @@ class InterviewService:
                     str(interview.source_snapshot.get("job_title", "this role")),
                     str(interview.source_snapshot.get("job_summary", "")),
                     _snapshot_capabilities(interview),
+                    _snapshot_repositories(interview),
                 )
             else:
                 interview.current_capability_index += 1
@@ -184,6 +185,7 @@ class InterviewService:
                         str(interview.source_snapshot.get("job_title", "this role")),
                         str(interview.source_snapshot.get("job_summary", "")),
                         _snapshot_capabilities(interview),
+                        _snapshot_repositories(interview),
                     )
                 else:
                     interview.current_question = None
@@ -399,25 +401,32 @@ def _snapshot_capabilities(interview: InterviewSession) -> list[str]:
     return [item for item in values if isinstance(item, str)]
 
 
+def _snapshot_repositories(interview: InterviewSession) -> list[dict[str, object]]:
+    values = interview.source_snapshot.get("repositories", [])
+    return [item for item in values if isinstance(item, dict)] if isinstance(values, list) else []
+
+
 def _question(
     capability: str,
     follow_up: bool,
     job_title: str,
     job_summary: str,
     requirements: list[str],
+    repositories: list[dict[str, object]],
 ) -> str:
-    requirement_text = "、".join(requirements)
     work_context = _job_context(job_summary)
+    repository_prompt = _repository_prompt(repositories)
     if follow_up:
         return (
-            f"「{job_title}」的工作內容是：{work_context}。針對 {capability} "
-            "關鍵門檻（至少 2/4），"
-            "請說明你會如何實作、驗證成效，以及遇到失敗時如何處理。"
+            f"身為「{job_title}」的技術主管，我會追問：針對「{work_context}」這個任務，"
+            f"你剛才的 {capability} 方案若在上線後失敗，會先看哪些訊號、如何縮小問題，"
+            "以及如何驗證修復沒有造成新的風險？"
         )
     return (
-        f"「{job_title}」需要 {requirement_text}，工作內容是：{work_context}。"
-        "請以這個工作情境說明你如何運用 "
-        f"{capability} 完成這個職缺會遇到的工作，並說明你的技術取捨。"
+        f"你正在接受「{job_title}」技術主管的面試。團隊目前要處理：{work_context}。"
+        f"假設你下週接手這項工作，請提出以 {capability} 為核心的具體執行方案："
+        "先做什麼、怎麼降低風險、以及用什麼證據判斷可以上線。"
+        f"{repository_prompt}"
     )
 
 
@@ -426,6 +435,18 @@ def _job_context(summary: str) -> str:
     if not collapsed:
         return "職缺描述未提供具體工作內容"
     return f"{collapsed[:240]}…" if len(collapsed) > 240 else collapsed
+
+
+def _repository_prompt(repositories: list[dict[str, object]]) -> str:
+    if not repositories:
+        return ""
+    repository = repositories[0].get("repository")
+    if not isinstance(repository, str) or not repository:
+        return ""
+    return (
+        f" 你也提供了 GitHub 專案「{repository}」；請指出其中一項你實際做過、"
+        "可被檢視的實作，並說明它如何支持上述方案。"
+    )
 
 
 def _score(capability: str, answer: str) -> int:

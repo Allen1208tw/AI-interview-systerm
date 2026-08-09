@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
+from app.interviews.service import _question
 from app.main import create_app
 
 
@@ -11,6 +12,22 @@ class Mailer:
 
     def send_test(self, recipient: str, smtp_settings: dict[str, object]) -> None:
         del recipient, smtp_settings
+
+
+def test_manager_question_links_repository_evidence_to_job_scenario() -> None:
+    question = _question(
+        "FastAPI",
+        False,
+        "Platform API Engineer",
+        "Build reliable production APIs for a multi-tenant platform.",
+        ["Python", "FastAPI"],
+        [{"repository": "allen/platform-api", "branch": "main", "commit": "abc"}],
+    )
+
+    assert "技術主管" in question
+    assert "團隊目前要處理" in question
+    assert "allen/platform-api" in question
+    assert "可被檢視的實作" in question
 
 
 def test_member_can_start_answer_pause_resume_and_finish_an_interview() -> None:
@@ -229,6 +246,9 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
         assert "Platform API Engineer" in interview["current_question"]
         assert "FastAPI" in interview["current_question"]
         assert "production APIs" in interview["current_question"]
+        assert "技術主管" in interview["current_question"]
+        assert "團隊目前要處理" in interview["current_question"]
+        assert "如何運用 Python 完成這個職缺會遇到的工作" not in interview["current_question"]
         threshold_capabilities = {
             item["capability"] for item in interview["source_snapshot"]["critical_thresholds"]
         }
