@@ -5,6 +5,7 @@ from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, EmailStr, Field
 
 from app.auth.service import AuthError, AuthService
+from app.matches.service import MatchError, MatchService
 
 
 class SmtpUpdate(BaseModel):
@@ -30,6 +31,13 @@ def create_admin_router(provider: Callable[[], AuthService]) -> APIRouter:
 
     def translate(error: AuthError) -> HTTPException:
         return HTTPException(status_code=error.status_code, detail=error.detail)
+
+    def translate_match(error: MatchError) -> HTTPException:
+        return HTTPException(status_code=error.status_code, detail=error.detail)
+
+    def matches() -> MatchService:
+        auth = provider()
+        return MatchService(auth, auth.now)
 
     @router.get("/smtp")
     def smtp_status(session: str | None = Cookie(default=None)) -> dict[str, object]:
@@ -83,5 +91,23 @@ def create_admin_router(provider: Callable[[], AuthService]) -> APIRouter:
             return provider().set_member_status(session, user_id, payload.status)
         except AuthError as error:
             raise translate(error) from error
+
+    @router.get("/match-results/{result_id}/summary")
+    def match_result_summary(
+        result_id: int, session: str | None = Cookie(default=None)
+    ) -> dict[str, object]:
+        try:
+            return matches().get_administrator_summary(session, result_id)
+        except MatchError as error:
+            raise translate_match(error) from error
+
+    @router.get("/match-summary-audit-events")
+    def match_summary_audit_events(
+        session: str | None = Cookie(default=None),
+    ) -> list[dict[str, object]]:
+        try:
+            return matches().list_administrator_summary_audits(session)
+        except MatchError as error:
+            raise translate_match(error) from error
 
     return router

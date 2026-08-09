@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { listVersions } from "../documents/api";
+import type { RepositorySelection } from "../github/RepositoryManagementPanel";
 import {
   analyseJob,
   importJob,
@@ -45,7 +46,7 @@ const resumeVersionMissingIssue: InformationIssue = {
   evidence: [],
 };
 
-export function JobsPanel() {
+export function JobsPanel({ repositories = [] }: { repositories?: RepositorySelection[] }) {
   const [keyword, setKeyword] = useState("");
   const [locations, setLocations] = useState<string[]>([]);
   const [results, setResults] = useState<JobListing[]>([]);
@@ -55,7 +56,6 @@ export function JobsPanel() {
   const [isAnalysing, setIsAnalysing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
-  const [externalAiConsent, setExternalAiConsent] = useState(false);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
   const [informationIssues, setInformationIssues] = useState<InformationIssue[]>([]);
   const [pastedTitle, setPastedTitle] = useState("");
@@ -100,7 +100,6 @@ export function JobsPanel() {
       setLocalFilter("");
       setSelected(null);
       setSelectedJobId(null);
-      setExternalAiConsent(false);
     } catch (error) {
       setInformationIssues([]);
       setMessage(error instanceof Error ? error.message : "職缺搜尋失敗");
@@ -197,7 +196,6 @@ export function JobsPanel() {
       setSelected(chosen.external_id);
       setSelectedJobId(chosen.id ?? null);
       setInformationIssues([]);
-      setExternalAiConsent(false);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
@@ -216,7 +214,6 @@ export function JobsPanel() {
       setSelected(job.external_id);
       setSelectedJobId(chosen.id ?? null);
       setInformationIssues([]);
-      setExternalAiConsent(false);
       setResults((current) => current.map((item) => (
         item.source === job.source && item.external_id === job.external_id ? chosen : item
       )));
@@ -240,13 +237,11 @@ export function JobsPanel() {
     try {
       const versions = await listVersions("resume");
       if (versions.length === 0) throw new Error("請先上傳履歷");
-      const result = await analyseJob(jobId, versions[0].id);
+      const result = await analyseJob(jobId, versions[0].id, repositories);
       setAnalysis(result);
       setInformationIssues(result.information_issues ?? []);
     } catch (error) {
-      if (error instanceof InformationIssuesError) {
-        setInformationIssues(error.informationIssues);
-      }
+      if (error instanceof InformationIssuesError) setInformationIssues(error.informationIssues);
       setMessage(error instanceof Error ? error.message : "履歷分析失敗");
     } finally {
       setIsAnalysing(false);
@@ -307,6 +302,19 @@ export function JobsPanel() {
           </ul>
         </section>
       )}
+      {analysis !== null && (
+        <section className="analysis-panel" aria-label="GitHub 分析來源">
+          <h3>GitHub 分析來源</h3>
+          {analysis.repository_evidence.length === 0
+            ? <p>本次未納入 GitHub repository。</p>
+            : <ul className="analysis-list">{analysis.repository_evidence.map((item) => (
+              <li key={`${item.repository}:${item.commit}`}>
+                <strong>{item.repository}</strong>{` @ ${item.commit.slice(0, 12)}`}
+                <br />{item.paths.length > 0 ? item.paths.join("、") : "未讀取檔案"}
+              </li>
+            ))}</ul>}
+        </section>
+      )}
       {results.length > 0 && (
         <label>
           在目前結果中篩選
@@ -322,7 +330,7 @@ export function JobsPanel() {
         <label>原始連結<input value={pastedUrl} onChange={(event) => setPastedUrl(event.target.value)} /></label>
         <label>職缺內容<textarea value={pastedContent} onChange={(event) => setPastedContent(event.target.value)} rows={5} /></label>
         <button type="button" disabled={busy || !pastedTitle.trim() || !pastedUrl.trim() || !pastedContent.trim()} onClick={() => void importPasted()}>
-          匯入並開始分析
+          匯入職缺
         </button>
       </details>
       {isAnalysing && <p className="analysis-loading" role="status">正在載入 AI 履歷匹配分析…</p>}
@@ -356,16 +364,6 @@ export function JobsPanel() {
           </table>
         </section>
       )}
-      {selectedJobId !== null && (
-        <label className="checkbox external-ai-consent">
-          <input
-            type="checkbox"
-            checked={externalAiConsent}
-            onChange={(event) => setExternalAiConsent(event.target.checked)}
-          />
-          <span>我了解履歷與選定職缺內容將傳送至 OpenAI 進行初步分析。</span>
-        </label>
-      )}
       {results.length > 0 && (
         <div className="table-scroll">
           <table>
@@ -396,7 +394,7 @@ export function JobsPanel() {
                         : "查詢精確人數中…"}</td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
-                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion || !externalAiConsent} onClick={() => void analyseSelected()}>開始分析</button>
+                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion} onClick={() => void analyseSelected()}>開始分析</button>
                   </td>
                 </tr>
               ))}

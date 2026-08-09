@@ -5,6 +5,9 @@ from fastapi import APIRouter, Cookie, HTTPException
 from pydantic import BaseModel, Field
 
 from app.auth.service import AuthError, AuthService
+from app.github.client import GitHubAppClient
+from app.matches.evidence import RepositoryEvidenceService, RepositorySelection
+from app.matches.service import MatchError
 
 from .provider import JobListing, JobSearchProvider
 from .service import JobSearchError, JobSearchService, source_status_issues
@@ -42,15 +45,23 @@ class JobDetailsRequest(BaseModel):
     jobs: list[JobSelectRequest] = Field(min_length=1, max_length=10)
 
 
+class RepositoryRequest(BaseModel):
+    connection_id: int = Field(gt=0)
+    ref: str | None = Field(default=None, max_length=255)
+    paths: list[str] = Field(default_factory=list, max_length=20)
+
+
 class JobAnalyseRequest(BaseModel):
     selected_job_id: int | None = Field(default=None, gt=0)
     resume_version_id: int | None = Field(default=None, gt=0)
+    repositories: list[RepositoryRequest] = Field(default_factory=list, max_length=20)
 
 
 def create_jobs_router(
     auth_provider: Callable[[], AuthService],
     job_provider: JobSearchProvider,
     analyzer: Callable[[str, str], dict[str, object]] | None = None,
+    github_client: GitHubAppClient | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
@@ -110,8 +121,7 @@ def create_jobs_router(
     ) -> dict[str, object]:
         try:
             results = JobSearchService(auth_provider(), job_provider).details(
-                session,
-                [JobListing(**job.model_dump()) for job in payload.jobs],
+                session, [JobListing(**job.model_dump()) for job in payload.jobs]
             )
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error
@@ -122,8 +132,34 @@ def create_jobs_router(
         payload: JobAnalyseRequest, session: str | None = Cookie(default=None)
     ) -> dict[str, object]:
         try:
+            repository_context = ""
+            repository_trace: list[dict[str, object]] = []
+            if payload.repositories:
+                if github_client is None:
+                    raise JobSearchError(503, "GitHub 尚未設定")
+                evidence_service = RepositoryEvidenceService(auth_provider(), github_client)
+                try:
+                    evidence = evidence_service.initial_analysis_evidence(
+                        session,
+                        [
+                            RepositorySelection(
+                                connection_id=item.connection_id,
+                                ref=item.ref,
+                                additional_paths=tuple(item.paths),
+                            )
+                            for item in payload.repositories
+                        ],
+                    )
+                except MatchError as error:
+                    raise JobSearchError(error.status_code, error.detail) from error
+                repository_context = "\n\n".join(item.analysis_text for item in evidence)
+                repository_trace = [item.serialise() for item in evidence]
             return JobSearchService(auth_provider(), job_provider, analyzer).analyse(
-                session, payload.selected_job_id, payload.resume_version_id
+                session,
+                payload.selected_job_id,
+                payload.resume_version_id,
+                repository_context,
+                repository_trace,
             )
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error

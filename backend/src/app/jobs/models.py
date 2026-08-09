@@ -36,6 +36,22 @@ class JobAnalysis(Base):
     analyzed_at: Mapped[datetime] = mapped_column(DateTime())
 
 
+class JobAnalysisRepositoryEvidence(Base):
+    """The immutable GitHub inputs used by one initial job analysis."""
+
+    __tablename__ = "job_analysis_repository_evidence"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    analysis_id: Mapped[int] = mapped_column(
+        ForeignKey("job_analyses.id"), index=True
+    )
+    repository: Mapped[str] = mapped_column(String(512))
+    visibility: Mapped[str] = mapped_column(String(16))
+    branch: Mapped[str] = mapped_column(String(255))
+    commit_sha: Mapped[str] = mapped_column(String(255))
+    paths: Mapped[str] = mapped_column(Text())
+
+
 class JobSourceSnapshot(Base):
     """The public job text that was available when a member selected a job."""
 

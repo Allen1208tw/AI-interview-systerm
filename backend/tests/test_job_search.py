@@ -73,8 +73,10 @@ def test_provider_collects_multiple_search_pages() -> None:
 
     def fetcher(request, timeout):
         requests.append(request.full_url)
-        page = "2" if "page=2" in request.full_url else "1"
-        return FakeResponse(f'<a href="/job/{page}">Python 職缺 {page}</a>')
+        page = int(request.full_url.rsplit("=", 1)[1])
+        return FakeResponse(
+            f'<a href="/job/{page}">Python 職缺 {page}</a>' if page <= 2 else ""
+        )
 
     provider = TaiwanJobBankProvider(
         "104",
@@ -91,13 +93,15 @@ def test_provider_collects_multiple_search_pages() -> None:
     }.issubset(set(requests))
 
 
-def test_provider_collects_all_configured_public_result_pages() -> None:
+def test_provider_collects_every_available_public_result_page() -> None:
     requests: list[str] = []
 
     def fetcher(request, timeout):
         requests.append(request.full_url)
-        page = request.full_url.rsplit("=", 1)[1]
-        return FakeResponse(f'<a href="/job/{page}">Python job {page}</a>')
+        page = int(request.full_url.rsplit("=", 1)[1])
+        return FakeResponse(
+            f'<a href="/job/{page}">Python job {page}</a>' if page <= 53 else ""
+        )
 
     provider = TaiwanJobBankProvider(
         "1111",
@@ -105,8 +109,8 @@ def test_provider_collects_all_configured_public_result_pages() -> None:
         fetcher=fetcher,
     )
 
-    assert len(provider.search("Python")) == 50
-    assert len(requests) == 50
+    assert len(provider.search("Python")) == 53
+    assert any("page=54" in request for request in requests)
 
 
 def test_select_enriches_listing_with_job_detail_before_analysis() -> None:
@@ -448,7 +452,7 @@ def test_search_filters_results_by_selected_city() -> None:
     assert {item["location"] for item in response.json()["results"]} == {"台北市", "台南市"}
 
 
-def test_search_only_returns_supported_python_ai_engineering_jobs() -> None:
+def test_search_preserves_every_listing_returned_by_the_python_job_crawler() -> None:
     class MixedProvider:
         def search(self, keyword: str) -> list[JobListing]:
             return [
@@ -491,7 +495,9 @@ def test_search_only_returns_supported_python_ai_engineering_jobs() -> None:
         response = client.post("/api/v1/jobs/search", json={"keyword": "工程師"})
 
     assert response.status_code == 200
-    assert [item["external_id"] for item in response.json()["results"]] == ["python", "senior"]
+    assert [item["external_id"] for item in response.json()["results"]] == [
+        "python", "senior", "marketing"
+    ]
 
 
 def test_member_can_import_pasted_job_content() -> None:

@@ -1,7 +1,6 @@
 import json
 import re
 from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, replace
 from html import unescape
@@ -465,7 +464,7 @@ def _textual_language_requirements(text: str) -> list[str]:
 
 
 class TaiwanJobBankProvider:
-    max_pages = 50
+    max_pages = 500
     request_timeout_seconds = 10
 
     def __init__(
@@ -501,15 +500,15 @@ class TaiwanJobBankProvider:
         all_results: list[JobListing] = []
         seen: set[str] = set()
         blocked_pages = 0
-        # Fetch pages in small batches so the full 50-page search stays usable.
-        with ThreadPoolExecutor(max_workers=5) as executor:
-            pages = executor.map(fetch_page, range(1, self.max_pages + 1))
-            for _, parsed, blocked in pages:
-                blocked_pages += int(blocked)
-                for item in parsed:
-                    if item.external_id not in seen:
-                        all_results.append(item)
-                        seen.add(item.external_id)
+        for page in range(1, self.max_pages + 1):
+            _, parsed, blocked = fetch_page(page)
+            blocked_pages += int(blocked)
+            if not parsed and not blocked:
+                break
+            for item in parsed:
+                if item.external_id not in seen:
+                    all_results.append(item)
+                    seen.add(item.external_id)
         self.last_status = (
             "blocked" if blocked_pages == self.max_pages
             else "partially_blocked" if blocked_pages

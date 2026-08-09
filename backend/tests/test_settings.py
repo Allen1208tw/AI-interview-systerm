@@ -19,3 +19,21 @@ def test_settings_reads_explicit_values() -> None:
     )
     assert settings.app_env == "test"
     assert settings.worker_heartbeat_key == "health:worker"
+
+
+def test_settings_allows_blank_optional_integrations() -> None:
+    settings = Settings(
+        _env_file=None,
+        APP_ENV="test",
+        DATABASE_URL="mysql+pymysql://app:secret@mysql/app",
+        REDIS_URL="redis://redis:6379/0",
+        GITHUB_APP_ID="",
+        GITHUB_APP_SLUG=" ",
+        GITHUB_APP_PRIVATE_KEY="",
+        OPENAI_API_KEY="",
+    )
+
+    assert settings.github_app_id is None
+    assert settings.github_app_slug is None
+    assert settings.github_app_private_key is None
+    assert settings.openai_api_key is None

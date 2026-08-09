@@ -6,13 +6,35 @@ from dataclasses import replace
 from typing import Literal, TypedDict, cast
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.auth.service import AuthError, AuthService
 from app.documents.models import DocumentVersion
 
-from .models import JobAnalysis, JobSourceSnapshot, SelectedJob
+from .models import (
+    JobAnalysis,
+    JobAnalysisRepositoryEvidence,
+    JobSourceSnapshot,
+    SelectedJob,
+)
 from .openai import OpenAIAnalysisError
 from .provider import JobListing, JobSearchProvider
+
+
+def _save_repository_evidence(
+    db: Session, analysis_id: int, trace: list[dict[str, object]]
+) -> None:
+    for item in trace:
+        db.add(
+            JobAnalysisRepositoryEvidence(
+                analysis_id=analysis_id,
+                repository=str(item["repository"]),
+                visibility=str(item["visibility"]),
+                branch=str(item["branch"]),
+                commit_sha=str(item["commit"]),
+                paths=json.dumps(item["paths"], ensure_ascii=False),
+            )
+        )
 
 
 class JobSearchError(Exception):
@@ -70,7 +92,7 @@ class JobSearchService:
                         for location in selected_locations
                     )
                 ]
-            return [item for item in results if _is_supported_python_ai_listing(item)]
+            return results
         except Exception as error:
             raise JobSearchError(503, "職缺來源暫時無法使用") from error
 
@@ -159,6 +181,8 @@ class JobSearchService:
         token: str | None,
         selected_job_id: int | None,
         resume_version_id: int | None,
+        repository_evidence: str = "",
+        repository_trace: list[dict[str, object]] | None = None,
     ) -> dict[str, object]:
         try:
             user = self.auth.authenticate(token)
@@ -221,19 +245,20 @@ class JobSearchService:
             if blocking_issues:
                 raise JobSearchError(422, {"information_issues": blocking_issues})
             job_text = _job_text(job)
+            analysis_resume = resume.parsed_text + (
+                "\n\n" + repository_evidence if repository_evidence else ""
+            )
             if self.analyzer is not None:
                 try:
-                    result = self.analyzer(resume.parsed_text, job_text)
+                    result = self.analyzer(analysis_resume, job_text)
                 except OpenAIAnalysisError as error:
                     raise JobSearchError(503, str(error)) from error
                 result = _complete_assessment(
                     result,
-                    resume.parsed_text,
+                    analysis_resume,
                     job_text,
                 )
-                result["information_issues"] = _evidence_issues(
-                    resume.parsed_text, job_text
-                )
+                result["information_issues"] = _evidence_issues(analysis_resume, job_text)
                 analysis = JobAnalysis(
                     user_id=user.id, selected_job_id=job.id, resume_version_id=resume.id,
                     score=int(str(result["score"])),
@@ -243,6 +268,7 @@ class JobSearchService:
                 )
                 db.add(analysis)
                 db.flush()
+                _save_repository_evidence(db, analysis.id, repository_trace or [])
                 return {
                     "id": analysis.id,
                     "selected_job_id": job.id,
@@ -251,6 +277,7 @@ class JobSearchService:
                     "job_language_requirement": _structured_section(
                         job_text, "外語能力"
                     ),
+                    "repository_evidence": repository_trace or [],
                     **result,
                 }
             required = _skill_terms(job.summary)
@@ -273,6 +300,7 @@ class JobSearchService:
             )
             db.add(analysis)
             db.flush()
+            _save_repository_evidence(db, analysis.id, repository_trace or [])
             result = {
                 "id": analysis.id,
                 "selected_job_id": job.id,
@@ -299,6 +327,7 @@ class JobSearchService:
                 "education_evidence": education_terms,
                 "language_evidence": language_terms,
                 "job_requirement_evidence": sorted(required),
+                "repository_evidence": repository_trace or [],
             }
             result["information_issues"] = _evidence_issues(
                 resume.parsed_text, job_text

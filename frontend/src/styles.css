@@ -97,6 +97,46 @@ button:disabled {
   background: #eef4ff;
 }
 
+.repository-installation,
+.repository-scope {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.repository-installation h3,
+.repository-selection h3 {
+  margin-top: 0;
+}
+
+.disconnect-options {
+  display: grid;
+  gap: 0.45rem;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.5rem;
+}
+
+.repository-list {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.repository-list > li {
+  padding: 1rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.repository-choice {
+  font-weight: 500;
+}
+
 .member-row {
   display: grid;
   grid-template-columns: 1fr auto auto;
@@ -359,6 +399,35 @@ button:disabled {
   margin: 0;
   padding-left: 1.25rem;
 }
+
+.match-scope-controls,
+.score-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0;
+}
+
+.match-confirmation,
+.match-progress,
+.match-results,
+.match-result-detail,
+.match-result-summary {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.match-progress ol { margin: 0.75rem 0; padding-left: 1.5rem; list-style: decimal; }
+.match-progress li { padding: 0.35rem 0; }
+.active-stage { color: #175cd3; font-weight: 700; }
+.repository-failure { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+.score-breakdown { margin-bottom: 0.75rem; }
+.score-breakdown div { padding: 0.65rem; border-radius: 0.45rem; background: #f4f7fb; }
+.score-breakdown dt { font-size: 0.85rem; color: #52627a; }
+.score-breakdown dd { margin: 0.25rem 0 0; font-weight: 700; }
 
 @media (max-width: 40rem) {
   .member-row {

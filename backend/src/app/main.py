@@ -9,15 +9,43 @@ from app.auth.mailer import SmtpMailer
 from app.auth.routes import create_auth_router
 from app.auth.service import AuthService, Mailer
 from app.documents.routes import create_documents_router
+from app.github.client import (
+    GitHubAppClient,
+    LazyGitHubAppClient,
+)
+from app.github.factory import github_client_from_settings
+from app.github.routes import create_github_router
 from app.health.probes import get_health_service
 from app.health.routes import create_health_router
 from app.health.service import HealthService
 from app.jobs.openai import OpenAIResumeAnalyzer, unavailable_analyzer
 from app.jobs.provider import JobSearchProvider, default_job_search_provider
 from app.jobs.routes import create_jobs_router
+from app.matches.openai import OpenAIJobPreflightExtractor, OpenAIPreflightError
+from app.matches.preflight import Extractor
+from app.matches.routes import create_matches_router
 from app.settings import get_settings
 
 type JobAnalyzer = Callable[[str, str], dict[str, object]]
+
+
+def _github_client_from_settings() -> GitHubAppClient:
+    return github_client_from_settings(get_settings())
+
+
+def _preflight_extractor_from_settings() -> Extractor | None:
+    settings = get_settings()
+    api_key = (settings.openai_api_key or "").strip()
+    if not api_key:
+        return None
+    return OpenAIJobPreflightExtractor.from_api_key(api_key, settings.openai_model)
+
+
+def _lazy_preflight_extractor(request: dict[str, object]) -> object:
+    extractor = _preflight_extractor_from_settings()
+    if extractor is None:
+        raise OpenAIPreflightError("OpenAI preflight is not configured")
+    return extractor(request)
 
 
 def create_app(
@@ -32,6 +60,8 @@ def create_app(
     settings_encryption_key: str = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=",
     job_search_provider: JobSearchProvider | None = None,
     job_analyzer: JobAnalyzer | None = None,
+    github_client: GitHubAppClient | None = None,
+    preflight_extractor: Extractor | None = None,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 
@@ -94,11 +124,22 @@ def create_app(
     app.include_router(create_auth_router(auth_provider))
     app.include_router(create_admin_router(auth_provider))
     app.include_router(create_documents_router(auth_provider))
+    if github_client is None:
+        github_client = LazyGitHubAppClient(_github_client_from_settings)
+    app.include_router(
+        create_matches_router(
+            auth_provider,
+            github_client,
+            preflight_extractor or _lazy_preflight_extractor,
+        )
+    )
+    app.include_router(create_github_router(auth_provider, github_client))
     app.include_router(
         create_jobs_router(
             auth_provider,
             job_search_provider or default_job_search_provider(),
             job_analyzer,
+            github_client,
         )
     )
 

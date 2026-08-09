@@ -76,4 +76,26 @@ describe("JobsPanel applicant counts", () => {
     expect(await screen.findByText("0-10 人（搜尋頁區間）")).toBeInTheDocument();
     expect(screen.queryByText("0-10 人", { exact: true })).not.toBeInTheDocument();
   });
+
+  it("paginates every crawled result without an artificial final page", async () => {
+    const results = Array.from({ length: 12 }, (_, index) => ({
+      ...coarseJob,
+      source: "104",
+      external_id: `job-${index + 1}`,
+      title: `Python result ${String(index + 1).padStart(2, "0")}`,
+      url: `https://www.104.com.tw/job/job-${index + 1}`,
+    }));
+    vi.mocked(searchJobs).mockResolvedValue({ results, source_status: { "104": "ok" } });
+
+    render(<JobsPanel />);
+    fireEvent.change(screen.getByRole("textbox", { name: "職缺關鍵字" }), {
+      target: { value: "Python" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "搜尋職缺" }));
+
+    expect(await screen.findByText("Python result 01")).toBeInTheDocument();
+    expect(screen.queryByText("Python result 12")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(await screen.findByText("Python result 12")).toBeInTheDocument();
+  });
 });

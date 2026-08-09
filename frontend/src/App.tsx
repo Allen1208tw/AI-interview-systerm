@@ -7,6 +7,8 @@ import { fetchSystemHealth } from "./health/api";
 import type { SystemHealth } from "./health/types";
 import { DocumentsPanel } from "./documents/DocumentsPanel";
 import { JobsPanel } from "./jobs/JobsPanel";
+import { RepositoryManagementPanel } from "./github/RepositoryManagementPanel";
+import type { RepositorySelection } from "./github/RepositoryManagementPanel";
 import "./styles.css";
 
 const labels = {
@@ -20,6 +22,7 @@ export default function App() {
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [failed, setFailed] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
+  const [repositorySelections, setRepositorySelections] = useState<RepositorySelection[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,7 +73,8 @@ export default function App() {
             <p>{account.email}</p>
           </section>
           <DocumentsPanel />
-          <JobsPanel />
+          <RepositoryManagementPanel onRepositorySelectionsChange={setRepositorySelections} />
+          <JobsPanel repositories={repositorySelections} />
         </>
       )}
     </main>

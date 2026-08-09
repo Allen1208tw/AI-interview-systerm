@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,6 +25,27 @@ class Settings(BaseSettings):
     bootstrap_owner_password: str | None = Field(
         default=None, alias="BOOTSTRAP_OWNER_PASSWORD"
     )
+    github_app_id: int | None = Field(default=None, alias="GITHUB_APP_ID")
+    github_app_slug: str | None = Field(default=None, alias="GITHUB_APP_SLUG")
+    github_app_private_key: str | None = Field(default=None, alias="GITHUB_APP_PRIVATE_KEY")
+    openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
+    openai_model: str = Field(default="gpt-4.1-mini", alias="OPENAI_MODEL")
+
+    @field_validator(
+        "bootstrap_owner_email",
+        "bootstrap_owner_password",
+        "github_app_id",
+        "github_app_slug",
+        "github_app_private_key",
+        "openai_api_key",
+        mode="before",
+    )
+    @classmethod
+    def blank_optional_settings_are_none(cls, value: object) -> object:
+        """Let optional integration settings be left blank in a local .env file."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @model_validator(mode="after")
     def require_production_auth_secrets(self) -> "Settings":

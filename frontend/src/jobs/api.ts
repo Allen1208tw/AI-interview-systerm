@@ -1,3 +1,5 @@
+import type { RepositorySelection } from "../github/RepositoryManagementPanel";
+
 export type JobListing = {
   id?: number;
   source: string;
@@ -50,6 +52,13 @@ export type JobAnalysis = {
   language_evidence: string[];
   job_requirement_evidence: string[];
   information_issues: InformationIssue[];
+  repository_evidence: Array<{
+    repository: string;
+    visibility: "public" | "private";
+    branch: string;
+    commit: string;
+    paths: string[];
+  }>;
 };
 
 export async function searchJobs(keyword: string, locations: string[]): Promise<{
@@ -116,12 +125,21 @@ export async function selectJob(job: JobListing): Promise<JobListing> {
 export async function analyseJob(
   selectedJobId: number,
   resumeVersionId: number,
+  repositories: RepositorySelection[] = [],
 ): Promise<JobAnalysis> {
   const response = await fetch("/api/v1/jobs/analyze", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify({ selected_job_id: selectedJobId, resume_version_id: resumeVersionId }),
+    body: JSON.stringify({
+      selected_job_id: selectedJobId,
+      resume_version_id: resumeVersionId,
+      repositories: repositories.map((item) => ({
+        connection_id: item.repositoryId,
+        ref: item.commit ?? item.branch,
+        paths: item.paths,
+      })),
+    }),
   });
   const body = (await response.json()) as Partial<JobAnalysis> & {
     detail?: string | { information_issues?: InformationIssue[] };
@@ -148,5 +166,6 @@ export async function analyseJob(
     language_evidence: body.language_evidence ?? [],
     job_requirement_evidence: body.job_requirement_evidence ?? [],
     information_issues: body.information_issues ?? [],
+    repository_evidence: body.repository_evidence ?? [],
   };
 }
