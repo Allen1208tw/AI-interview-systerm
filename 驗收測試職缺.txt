@@ -1,0 +1,9 @@
+Backend Engineer
+
+我們正在尋找熟悉 Python 與 FastAPI 的後端工程師。
+必要條件：
+- 三年以上 Python 開發經驗
+- 熟悉 REST API、SQL 與 Docker
+- 具備測試驅動開發經驗
+
+加分條件：熟悉雲端部署、Redis 與 CI/CD。

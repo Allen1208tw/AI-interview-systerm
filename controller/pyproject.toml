@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ai-interview-controller"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+
+[project.scripts]
+ai-interview = "controller.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/controller"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
