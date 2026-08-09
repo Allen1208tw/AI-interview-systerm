@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { answerInterview, startInterview, transitionInterview, type Interview } from "./api";
+import { answerInterview, getInterview, startInterview, transitionInterview, type Interview } from "./api";
 
 type Props = {
   selectedJobId: number;
@@ -10,12 +10,67 @@ type Props = {
 
 const targets = { 15: 70, 30: 80, 45: 90 } as const;
 
+function formatRemainingTime(seconds: number) {
+  const safeSeconds = Math.max(0, seconds);
+  const minutes = Math.floor(safeSeconds / 60).toString().padStart(2, "0");
+  const remainder = (safeSeconds % 60).toString().padStart(2, "0");
+  return `${minutes}:${remainder}`;
+}
+
+function InterviewTimer({
+  interviewId,
+  status,
+  remainingSeconds,
+  onExpired,
+}: {
+  interviewId: number;
+  status: Interview["status"];
+  remainingSeconds: number;
+  onExpired: (interviewId: number) => void;
+}) {
+  const [displayRemainingSeconds, setDisplayRemainingSeconds] = useState(remainingSeconds);
+
+  useEffect(() => {
+    if (status !== "active") return undefined;
+
+    const deadline = Date.now() + (remainingSeconds * 1_000);
+    const interval = window.setInterval(() => {
+      setDisplayRemainingSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1_000)));
+    }, 1_000);
+    return () => window.clearInterval(interval);
+  }, [remainingSeconds, status]);
+
+  useEffect(() => {
+    if (status === "active" && displayRemainingSeconds === 0) onExpired(interviewId);
+  }, [displayRemainingSeconds, interviewId, onExpired, status]);
+
+  return (
+    <div className={`interview-timer${displayRemainingSeconds <= 60 ? " is-urgent" : ""}`} aria-live="polite">
+      <span>剩餘時間</span>
+      <strong>{formatRemainingTime(displayRemainingSeconds)}</strong>
+    </div>
+  );
+}
+
 export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }: Props) {
   const [duration, setDuration] = useState<15 | 30 | 45>(15);
   const [interview, setInterview] = useState<Interview | null>(null);
   const [answer, setAnswer] = useState("");
   const [message, setMessage] = useState("");
   const socket = useRef<WebSocket | null>(null);
+  const expirySyncInterviewId = useRef<number | null>(null);
+
+  useEffect(() => {
+    expirySyncInterviewId.current = null;
+  }, [interview?.id]);
+
+  const synchronizeExpiredInterview = useCallback((interviewId: number) => {
+    if (expirySyncInterviewId.current === interviewId) return;
+    expirySyncInterviewId.current = interviewId;
+    void getInterview(interviewId)
+      .then((updatedInterview) => setInterview(updatedInterview))
+      .catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Unable to synchronize the interview status."));
+  }, []);
 
   useEffect(() => {
     if (interview?.status !== "active" || typeof WebSocket === "undefined") return undefined;
@@ -63,7 +118,14 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
   return (
     <section className="analysis-panel" aria-label="進行中的模擬面試">
       <h3>模擬面試</h3>
-      <p>狀態：{interview.status}；剩餘：{Math.ceil(interview.remaining_seconds / 60)} 分鐘；能力覆蓋：{interview.coverage}%／目標 {interview.coverage_target}%</p>
+      <p>狀態：{interview.status}；能力覆蓋：{interview.coverage}%／目標 {interview.coverage_target}%</p>
+      <InterviewTimer
+        key={`${interview.id}-${interview.status}-${interview.remaining_seconds}`}
+        interviewId={interview.id}
+        status={interview.status}
+        remainingSeconds={interview.remaining_seconds}
+        onExpired={synchronizeExpiredInterview}
+      />
       {interview.current_question && <>
         <p><strong>問題：</strong>{interview.current_question}</p>
         <textarea

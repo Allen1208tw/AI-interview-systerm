@@ -407,6 +407,33 @@ button:disabled {
   width: 100%;
 }
 
+.interview-timer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border: 2px solid #175cd3;
+  border-radius: 0.75rem;
+  color: #0f3f91;
+  background: #eef4ff;
+  font-weight: 700;
+}
+
+.interview-timer strong {
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(2rem, 7vw, 3.25rem);
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.interview-timer.is-urgent {
+  border-color: #b42318;
+  color: #b42318;
+  background: #fff1f0;
+}
+
 .source-health,
 .information-sufficiency {
   margin: 1rem 0;

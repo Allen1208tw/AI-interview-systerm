@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { startInterview } from "./api";
+import { getInterview, startInterview } from "./api";
 import { InterviewPanel } from "./InterviewPanel";
 
 vi.mock("./api", () => ({
   startInterview: vi.fn(),
+  getInterview: vi.fn(),
   answerInterview: vi.fn(),
   transitionInterview: vi.fn(),
 }));
@@ -37,5 +38,51 @@ describe("InterviewPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /開始模擬面試/ }));
     fireEvent.click(await screen.findByRole("button", { name: "重新進行模擬面試" }));
     expect(screen.getByRole("button", { name: /開始模擬面試/ })).toBeInTheDocument();
+  });
+  it("counts down the remaining interview time every second", async () => {
+    vi.useFakeTimers();
+    vi.mocked(startInterview).mockResolvedValue({
+      id: 6, status: "active", duration_minutes: 15, remaining_seconds: 65,
+      coverage_target: 70, coverage: 0, interview_readiness: 0, composite_score: 0,
+      current_question: "Describe a deployment decision", source_snapshot: { job_title: "Platform Engineer", repositories: [] },
+      unevaluated_capabilities: ["Python"], critical_threshold_met: false, grade: "pending", evidence_cards: [],
+    });
+    render(<InterviewPanel selectedJobId={7} resumeVersionId={3} repositories={[]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /模擬面試/ }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText("01:05")).toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(screen.getByText("01:00")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("synchronizes the interview when the timer reaches zero", async () => {
+    vi.useFakeTimers();
+    const expiredInterview = {
+      id: 7, status: "expired" as const, duration_minutes: 15, remaining_seconds: 0,
+      coverage_target: 70, coverage: 0, interview_readiness: 0, composite_score: 0,
+      current_question: null, source_snapshot: { job_title: "Platform Engineer", repositories: [] },
+      unevaluated_capabilities: ["Python"], critical_threshold_met: false, grade: "pending", evidence_cards: [],
+    };
+    vi.mocked(startInterview).mockResolvedValue({ ...expiredInterview, status: "active", remaining_seconds: 1, current_question: "Describe a deployment decision" });
+    vi.mocked(getInterview).mockResolvedValue(expiredInterview);
+    render(<InterviewPanel selectedJobId={7} resumeVersionId={3} repositories={[]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /模擬面試/ }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1_000);
+      await Promise.resolve();
+    });
+    expect(getInterview).toHaveBeenCalledWith(7);
+    vi.useRealTimers();
   });
 });

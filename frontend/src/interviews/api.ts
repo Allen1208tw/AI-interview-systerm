@@ -40,5 +40,6 @@ export function startInterview(
     repositories,
   });
 }
+export function getInterview(id: number) { return request(`/api/v1/interviews/${id}`, "GET"); }
 export function answerInterview(id: number, answer: string) { return request(`/api/v1/interviews/${id}/answers`, "POST", { answer }); }
 export function transitionInterview(id: number, action: "pause" | "resume" | "finish" | "retry") { return request(`/api/v1/interviews/${id}/${action}`, "POST"); }
