@@ -20,7 +20,28 @@ function jsonResponse(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   window.history.replaceState({}, "", "/");
+});
+
+test("opens GitHub authorisation in a separate window", async () => {
+  const user = userEvent.setup();
+  const popup = {} as Window;
+  const open = vi.spyOn(window, "open").mockReturnValue(popup);
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(jsonResponse([]))
+    .mockResolvedValueOnce(jsonResponse([]))
+    .mockResolvedValueOnce(jsonResponse({ installation_url: "https://github.com/apps/example/installations/new" })));
+
+  render(<RepositoryManagementPanel />);
+  await user.click(await screen.findByRole("button", { name: /GitHub App/ }));
+
+  expect(open).toHaveBeenCalledWith(
+    "https://github.com/apps/example/installations/new",
+    "github-app-installation",
+    expect.stringContaining("popup=yes"),
+  );
+  expect(await screen.findByText(/新視窗開啟/)).toBeInTheDocument();
 });
 
 test("completes the GitHub App callback returned to the frontend", async () => {

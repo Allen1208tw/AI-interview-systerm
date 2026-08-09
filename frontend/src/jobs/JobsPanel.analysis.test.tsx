@@ -49,6 +49,7 @@ describe("JobsPanel initial analysis entry", () => {
 
     expect(await screen.findByRole("heading", { name: "初步履歷匹配分析結果" })).toBeInTheDocument();
     expect(screen.getByText("octo/demo")).toBeInTheDocument();
+    expect(screen.queryByText("README.md")).not.toBeInTheDocument();
     expect(analyseJob).toHaveBeenCalledWith(7, 1, expect.arrayContaining([expect.objectContaining({ repository: "octo/demo" })]));
   });
 });

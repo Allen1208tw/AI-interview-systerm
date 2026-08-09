@@ -156,7 +156,6 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
       !informationIssues.some((current) => current.code === issue.code)
     )),
   ];
-
   useEffect(() => {
     const pending = visibleResults.filter((job) => (
       job.source === "1111" && !requestedDetails.current.has(jobKey(job))
@@ -338,10 +337,12 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
             ? <p>本次未納入 GitHub repository。</p>
             : <ul className="analysis-list">{analysis.repository_evidence.map((item) => (
               <li key={`${item.repository}:${item.commit}`}>
-                <strong>{item.repository}</strong>{` @ ${item.commit.slice(0, 12)}`}
-                <br />{item.paths.length > 0 ? item.paths.join("、") : "未讀取檔案"}
+                <strong>{item.repository}</strong>
               </li>
             ))}</ul>}
+          {(analysis.repository_warnings?.length ?? 0) > 0 && (
+            <p className="notice">部分 GitHub repository 無法讀取，已改以履歷與職缺繼續分析：{analysis.repository_warnings?.join(" ")}</p>
+          )}
         </section>
       )}
       {results.length > 0 && (

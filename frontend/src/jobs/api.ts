@@ -74,6 +74,7 @@ export type JobAnalysis = {
     commit: string;
     paths: string[];
   }>;
+  repository_warnings?: string[];
 };
 
 export async function searchJobs(keyword: string, locations: string[]): Promise<{
@@ -185,5 +186,6 @@ export async function analyseJob(
     job_requirement_evidence: body.job_requirement_evidence ?? [],
     information_issues: body.information_issues ?? [],
     repository_evidence: body.repository_evidence ?? [],
+    repository_warnings: body.repository_warnings ?? [],
   };
 }

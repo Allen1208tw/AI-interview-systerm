@@ -128,6 +128,14 @@ class InitialAnalysisRepositoryEvidence:
         }
 
 
+@dataclass(frozen=True)
+class InitialAnalysisEvidencePreparation:
+    """Usable repository evidence plus repositories excluded from this analysis."""
+
+    evidence: tuple[InitialAnalysisRepositoryEvidence, ...]
+    failures: tuple[RepositoryFailure, ...]
+
+
 class RepositorySnapshotReader:
     """Read the exact files selected in an immutable snapshot without persistence."""
 
@@ -224,20 +232,37 @@ class RepositoryEvidenceService:
 
     def initial_analysis_evidence(
         self, token: str | None, selections: Iterable[RepositorySelection]
-    ) -> tuple[InitialAnalysisRepositoryEvidence, ...]:
+    ) -> InitialAnalysisEvidencePreparation:
         """Read immutable repository inputs; retain source text only in memory."""
         prepared = self.prepare(token, selections)
-        if prepared.failures:
-            raise MatchError(422, "Selected GitHub repository could not be read.")
         user = self._user(token)
         reader = RepositorySnapshotReader(self.client)
         evidence: list[InitialAnalysisRepositoryEvidence] = []
+        failures = list(prepared.failures)
         for snapshot in prepared.snapshots:
             if snapshot.github_connection_id is None:
-                raise MatchError(422, "GitHub repository connection is missing.")
+                failures.append(
+                    RepositoryFailure(
+                        0,
+                        snapshot.repository,
+                        "connection_not_found",
+                        "The repository connection is missing.",
+                        False,
+                    )
+                )
+                continue
             connection = self._owned_connection(user.id, snapshot.github_connection_id)
             if connection is None:
-                raise MatchError(422, "GitHub repository connection was not found.")
+                failures.append(
+                    RepositoryFailure(
+                        snapshot.github_connection_id,
+                        snapshot.repository,
+                        "connection_not_found",
+                        "The repository connection was not found.",
+                        False,
+                    )
+                )
+                continue
             installation, _ = connection
             try:
                 source = reader.read(
@@ -247,8 +272,17 @@ class RepositoryEvidenceService:
                     commit_sha=snapshot.commit,
                     selected_paths=snapshot.paths,
                 )
-            except RuntimeError as error:
-                raise MatchError(422, "Selected GitHub repository could not be read.") from error
+            except RuntimeError:
+                failures.append(
+                    RepositoryFailure(
+                        snapshot.github_connection_id,
+                        snapshot.repository,
+                        "repository_unavailable",
+                        "GitHub could not read this repository. Retry or exclude it.",
+                        True,
+                    )
+                )
+                continue
             material = source.public_source or "\n".join(source.private_facts)
             evidence.append(
                 InitialAnalysisRepositoryEvidence(
@@ -260,7 +294,7 @@ class RepositoryEvidenceService:
                     f"GitHub project: {snapshot.repository}\n{material}",
                 )
             )
-        return tuple(evidence)
+        return InitialAnalysisEvidencePreparation(tuple(evidence), tuple(failures))
 
     def _user(self, token: str | None) -> User:
         try:

@@ -22,8 +22,11 @@ class Mailer:
 
 
 class FakeEvidenceClient:
-    def __init__(self, *, fail: bool = False) -> None:
+    def __init__(
+        self, *, fail: bool = False, unreadable_repositories: set[str] | None = None
+    ) -> None:
         self.fail = fail
+        self.unreadable_repositories = unreadable_repositories or set()
         self.calls: list[tuple[str, str]] = []
 
     def resolve_commit(self, installation_id: int, repository: str, ref: str) -> str:
@@ -37,7 +40,7 @@ class FakeEvidenceClient:
         self, installation_id: int, repository: str, commit_sha: str
     ) -> list[GitHubRepositoryFile]:
         assert installation_id == 42
-        assert repository == "octo/private-project"
+        assert repository in {"octo/private-project", "octo/secondary-project"}
         assert commit_sha == "immutable-commit-sha"
         return [
             GitHubRepositoryFile("README.md", 20),
@@ -49,6 +52,17 @@ class FakeEvidenceClient:
             GitHubRepositoryFile("assets/logo.png", 20),
             GitHubRepositoryFile("docs/guide.md", 20),
         ]
+
+    def read_repository_file(
+        self, installation_id: int, repository: str, commit_sha: str, path: str
+    ) -> bytes:
+        assert installation_id == 42
+        assert repository in {"octo/private-project", "octo/secondary-project"}
+        assert commit_sha == "immutable-commit-sha"
+        assert path
+        if repository in self.unreadable_repositories:
+            raise RuntimeError("unavailable")
+        return b"private project source"
 
 
 def _auth() -> tuple[AuthService, str]:
@@ -76,6 +90,16 @@ def _auth() -> tuple[AuthService, str]:
                 installation_id=installation.id,
                 github_repository_id=100,
                 full_name="octo/private-project",
+                visibility="private",
+                default_branch="main",
+                connected_at=auth.now(),
+            )
+        )
+        db.add(
+            GitHubRepositoryConnection(
+                installation_id=installation.id,
+                github_repository_id=101,
+                full_name="octo/secondary-project",
                 visibility="private",
                 default_branch="main",
                 connected_at=auth.now(),
@@ -123,6 +147,35 @@ def test_evidence_returns_structured_owner_and_github_failures_without_a_partial
     assert missing.failures == (missing.failures[0],)
     assert missing.failures[0].code == "connection_not_found"
     assert missing.failures[0].retryable is False
+
+
+def test_initial_analysis_keeps_usable_repository_evidence_when_another_selection_fails() -> None:
+    auth, token = _auth()
+    service = RepositoryEvidenceService(auth, FakeEvidenceClient())  # type: ignore[arg-type]
+
+    prepared = service.initial_analysis_evidence(
+        token, [RepositorySelection(1), RepositorySelection(999)]
+    )
+
+    assert [item.repository for item in prepared.evidence] == ["octo/private-project"]
+    assert [failure.code for failure in prepared.failures] == ["connection_not_found"]
+
+
+def test_initial_analysis_keeps_usable_evidence_when_a_repository_file_is_unreadable() -> None:
+    auth, token = _auth()
+    service = RepositoryEvidenceService(
+        auth,
+        FakeEvidenceClient(unreadable_repositories={"octo/secondary-project"}),
+    )  # type: ignore[arg-type]
+
+    prepared = service.initial_analysis_evidence(
+        token, [RepositorySelection(1), RepositorySelection(2)]
+    )
+
+    assert [item.repository for item in prepared.evidence] == ["octo/private-project"]
+    assert [(failure.repository, failure.code) for failure in prepared.failures] == [
+        ("octo/secondary-project", "repository_unavailable")
+    ]
 
 
 def test_private_content_is_not_exposed_and_temporary_buffers_are_cleared_on_all_exits() -> None:

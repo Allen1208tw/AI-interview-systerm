@@ -135,12 +135,13 @@ def create_jobs_router(
         try:
             repository_context = ""
             repository_trace: list[dict[str, object]] = []
+            repository_warnings: list[str] = []
             if payload.repositories:
                 if github_client is None:
                     raise JobSearchError(503, "GitHub 尚未設定")
                 evidence_service = RepositoryEvidenceService(auth_provider(), github_client)
                 try:
-                    evidence = evidence_service.initial_analysis_evidence(
+                    prepared_evidence = evidence_service.initial_analysis_evidence(
                         session,
                         [
                             RepositorySelection(
@@ -153,15 +154,24 @@ def create_jobs_router(
                     )
                 except MatchError as error:
                     raise JobSearchError(error.status_code, error.detail) from error
-                repository_context = "\n\n".join(item.analysis_text for item in evidence)
-                repository_trace = [item.serialise() for item in evidence]
-            return JobSearchService(auth_provider(), job_provider, analyzer).analyse(
+                repository_context = "\n\n".join(
+                    item.analysis_text for item in prepared_evidence.evidence
+                )
+                repository_trace = [item.serialise() for item in prepared_evidence.evidence]
+                repository_warnings = list(
+                    dict.fromkeys(
+                        failure.message for failure in prepared_evidence.failures
+                    )
+                )
+            result = JobSearchService(auth_provider(), job_provider, analyzer).analyse(
                 session,
                 payload.selected_job_id,
                 payload.resume_version_id,
                 repository_context,
                 repository_trace,
             )
+            result["repository_warnings"] = repository_warnings
+            return result
         except JobSearchError as error:
             raise HTTPException(error.status_code, detail=error.detail) from error
 

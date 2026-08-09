@@ -61,6 +61,25 @@ export function RepositoryManagementPanel({
   }, [refresh]);
 
   useEffect(() => {
+    function receiveInstallation(event: MessageEvent<unknown>) {
+      if (event.origin !== window.location.origin) return;
+      if (
+        typeof event.data !== "object"
+        || event.data === null
+        || !("type" in event.data)
+        || event.data.type !== "github-installation-complete"
+      ) return;
+      void refresh()
+        .then(() => setMessage("GitHub App 已連結，請選擇要用於分析的 repository。"))
+        .catch((error: unknown) => {
+          setMessage(error instanceof Error ? error.message : "無法重新載入 GitHub repository。");
+        });
+    }
+    window.addEventListener("message", receiveInstallation);
+    return () => window.removeEventListener("message", receiveInstallation);
+  }, [refresh]);
+
+  useEffect(() => {
     if (callbackHandled.current) return;
     const params = new URLSearchParams(window.location.search);
     const state = params.get("state");
@@ -72,10 +91,16 @@ export function RepositoryManagementPanel({
     // This callback owns its temporary busy and completion UI state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBusy(true);
+    const opener = window.opener;
     void completeGitHubInstallation(state, installationId)
       .then(async () => {
         window.history.replaceState({}, "", window.location.pathname);
         await refresh();
+        if (opener !== null) {
+          opener.postMessage({ type: "github-installation-complete" }, window.location.origin);
+          window.close();
+          return;
+        }
         if (active) setMessage("GitHub App 已連結，請選擇要用於分析的 repository。");
       })
       .catch((error: unknown) => {
@@ -144,7 +169,16 @@ export function RepositoryManagementPanel({
     setMessage("");
     try {
       const { installation_url: installationUrl } = await beginGitHubInstallation();
-      window.location.assign(installationUrl);
+      const popup = window.open(
+        installationUrl,
+        "github-app-installation",
+        "popup=yes,width=760,height=780,resizable=yes,scrollbars=yes",
+      );
+      if (popup === null) {
+        setMessage("瀏覽器封鎖 GitHub 授權視窗，請允許彈出視窗後再試一次。");
+      } else {
+        setMessage("GitHub 授權已在新視窗開啟；完成後會自動回到此頁。 ");
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "無法開始 GitHub App 連結。");
     } finally {
