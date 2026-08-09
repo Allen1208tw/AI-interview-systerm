@@ -26,14 +26,14 @@ class InterviewStart:
 
 
 class InterviewProcessor(Protocol):
-    def score(self, answer: str) -> int: ...
+    def score(self, capability: str, answer: str) -> int: ...
 
 
 class RuleBasedInterviewProcessor:
     """Replaceable structured-assessment seam for the model-backed processor."""
 
-    def score(self, answer: str) -> int:
-        return _score(answer)
+    def score(self, capability: str, answer: str) -> int:
+        return _score(capability, answer)
 
 
 class InterviewService:
@@ -100,14 +100,17 @@ class InterviewService:
                     "resume_version_id": resume.id,
                     "repositories": repositories,
                     "full_capabilities": blueprint,
-                    "critical_thresholds": [{"capability": "Python", "minimum_score": 2}],
+                    "critical_thresholds": [
+                        {"capability": capability, "minimum_score": 2}
+                        for capability in blueprint
+                    ],
                     "active_since": now.isoformat(),
                     "resume_match_score": analysis.score,
                     "role_package_version": "python-software-engineer-core-v1",
                     "rule_version": "goal-7-v1",
                 },
                 capabilities=capabilities,
-                current_question=_question(capabilities[0], False),
+                current_question=_question(capabilities[0], False, job.title, blueprint),
                 created_at=now,
                 expires_at=now + timedelta(hours=24),
                 updated_at=now,
@@ -137,7 +140,7 @@ class InterviewService:
             cards = self._cards(db, interview.id)
             capability = interview.capabilities[interview.current_capability_index]
             try:
-                score = self.processor.score(answer)
+                score = self.processor.score(capability, answer)
             except RuntimeError as error:
                 snapshot = dict(interview.source_snapshot)
                 snapshot["pending_answer"] = answer
@@ -161,16 +164,26 @@ class InterviewService:
             )
             has_prior_evidence = any(card.capability == capability for card in cards)
             if score <= 1 and not has_prior_evidence:
-                interview.current_question = _basic_question(capability)
+                interview.current_question = _basic_question(capability, interview.source_snapshot)
             elif score >= 2 and not has_prior_evidence:
-                interview.current_question = _question(capability, True)
+                interview.current_question = _question(
+                    capability,
+                    True,
+                    str(interview.source_snapshot.get("job_title", "this role")),
+                    _snapshot_capabilities(interview),
+                )
             else:
                 interview.current_capability_index += 1
-                interview.current_question = (
-                    _question(interview.capabilities[interview.current_capability_index], False)
-                    if interview.current_capability_index < len(interview.capabilities)
-                    else None
-                )
+                if interview.current_capability_index < len(interview.capabilities):
+                    interview.current_question = _question(
+                        interview.capabilities[interview.current_capability_index],
+                        False,
+                        str(interview.source_snapshot.get("job_title", "this role")),
+                        _snapshot_capabilities(interview),
+                    )
+                else:
+                    interview.current_question = None
+                    interview.status = "completed"
             interview.updated_at = self.now()
             db.flush()
             return self._serialise(interview, self._cards(db, interview.id))
@@ -302,7 +315,27 @@ class InterviewService:
             full_capabilities if isinstance(full_capabilities, list) else interview.capabilities
         )
         coverage = round(len(evaluated) / len(all_capabilities) * 100) if all_capabilities else 0
-        critical_threshold_met = latest.get("Python") is not None and latest["Python"].score >= 2
+        thresholds = interview.source_snapshot.get("critical_thresholds", [])
+        evaluated_thresholds = (
+            [
+                item
+                for item in thresholds
+                if isinstance(item, dict)
+                and isinstance(item.get("capability"), str)
+                and item["capability"] in latest
+            ]
+            if isinstance(thresholds, list)
+            else []
+        )
+        critical_threshold_met = (
+            bool(evaluated_thresholds)
+            and all(
+                isinstance(item.get("minimum_score"), int)
+                and item["capability"] in latest
+                and latest[item["capability"]].score >= item["minimum_score"]
+                for item in evaluated_thresholds
+            )
+        )
         resume_match = interview.source_snapshot.get("resume_match_score", 0)
         resume_score = resume_match if isinstance(resume_match, int | float) else 0
         composite = round(resume_score * 0.3 + readiness * 0.7)
@@ -355,19 +388,63 @@ def _planned_capabilities(capabilities: list[str], duration_minutes: int) -> lis
     return capabilities[:target_count]
 
 
-def _question(capability: str, follow_up: bool) -> str:
-    return f"請說明你如何在實務中{'處理更深入的取捨並' if follow_up else ''}運用 {capability}。"
+def _snapshot_capabilities(interview: InterviewSession) -> list[str]:
+    values = interview.source_snapshot.get("full_capabilities", interview.capabilities)
+    if not isinstance(values, list):
+        return interview.capabilities
+    return [item for item in values if isinstance(item, str)]
 
 
-def _score(answer: str) -> int:
-    words = max(len(answer.split()), len(answer.strip()) // 12)
+def _question(
+    capability: str, follow_up: bool, job_title: str, requirements: list[str]
+) -> str:
+    requirement_text = "、".join(requirements)
+    if follow_up:
+        return (
+            f"針對「{job_title}」的 {capability} 關鍵門檻（至少 2/4），"
+            "請說明你會如何實作、驗證成效，以及遇到失敗時如何處理。"
+        )
     return (
-        4 if words >= 18 else 3 if words >= 10 else 2 if words >= 4 else 1 if answer.strip() else 0
+        f"「{job_title}」需要 {requirement_text}。請以一個實際情境說明你如何運用 "
+        f"{capability} 完成這個職缺會遇到的工作，並說明你的技術取捨。"
     )
 
 
-def _basic_question(capability: str) -> str:
-    return f"請先用自己的話說明 {capability} 的基本用途，並舉一個簡單例子。"
+def _score(capability: str, answer: str) -> int:
+    text = answer.lower().strip()
+    if not text:
+        return 0
+    if len(text) < 12:
+        return 1
+    keywords = {
+        "Python": ("python", "async", "type", "exception"),
+        "FastAPI": ("fastapi", "api", "endpoint", "pydantic"),
+        "Docker": ("docker", "container", "image", "compose"),
+        "SQL": ("sql", "query", "transaction", "index", "database"),
+        "Testing": ("test", "pytest", "coverage", "mock", "測試"),
+    }
+    mentions_capability = any(
+        word in text for word in keywords.get(capability, (capability.lower(),))
+    )
+    explains_implementation = any(
+        word in text for word in ("build", "implement", "deploy", "設計", "實作", "部署")
+    )
+    verifies_result = any(
+        word in text
+        for word in ("test", "monitor", "metric", "rollback", "測試", "監控", "驗證", "回滾")
+    )
+    return min(
+        4,
+        1 + int(mentions_capability) + int(explains_implementation) + int(verifies_result),
+    )
+
+
+def _basic_question(capability: str, snapshot: dict[str, object]) -> str:
+    job_title = str(snapshot.get("job_title", "this role"))
+    return (
+        f"你剛才的回答不足以驗證「{job_title}」的 {capability} 門檻（至少 2/4）。"
+        "請舉一個具體實作案例，說明做法與驗證方式。"
+    )
 
 
 def _rationale(score: int) -> str:

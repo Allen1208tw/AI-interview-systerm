@@ -174,3 +174,79 @@ def test_interview_snapshot_is_owned_and_immutable() -> None:
         loaded = client.get(f"/api/v1/interviews/{created['id']}")
     assert loaded.status_code == 200
     assert loaded.json()["source_snapshot"]["job_title"] == "Python Engineer"
+
+
+def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=Mailer(),
+        now=lambda: datetime(2026, 8, 9, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify", json={"email": "member@example.com", "code": "482913"}
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "Python FastAPI developer", "source_type": "text"},
+        ).json()
+        job = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "manual",
+                "external_id": "requirements-job",
+                "title": "Platform API Engineer",
+                "summary": (
+                    "Required Python FastAPI Docker SQL automated testing for production APIs."
+                ),
+                "url": "https://example.com/job",
+            },
+        ).json()
+        assert client.post(
+            "/api/v1/jobs/analyze",
+            json={"selected_job_id": job["id"], "resume_version_id": resume["id"]},
+        ).status_code == 200
+        interview = client.post(
+            "/api/v1/interviews",
+            json={
+                "selected_job_id": job["id"],
+                "resume_version_id": resume["id"],
+                "duration_minutes": 15,
+            },
+        ).json()
+
+        assert "Platform API Engineer" in interview["current_question"]
+        assert "FastAPI" in interview["current_question"]
+        threshold_capabilities = {
+            item["capability"] for item in interview["source_snapshot"]["critical_thresholds"]
+        }
+        assert threshold_capabilities >= {
+            "Python", "FastAPI", "Docker", "SQL"
+        }
+
+        for _ in range(8):
+            interview = client.post(
+                f"/api/v1/interviews/{interview['id']}/answers",
+                json={
+                    "answer": (
+                        "I implement the required service with FastAPI endpoints, Docker "
+                        "deployment, "
+                        "SQL transactions, automated tests, monitoring, and a rollback plan."
+                    )
+                },
+            ).json()
+
+        assert interview["status"] == "completed"
+        assert interview["current_question"] is None
+        assert interview["coverage"] >= 70

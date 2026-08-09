@@ -53,7 +53,7 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
           </select>
         </label>
         <p>本次目標覆蓋：{targets[duration]}%；GitHub 來源：{repositories.join("、") || "未選擇"}。</p>
-        <p>關鍵門檻：Python 至少達到 2/4；未達標時會限制模擬分級。</p>
+        <p>關鍵門檻：每項已測的必要技術至少達到 2/4；未達標時會限制模擬分級。</p>
         <button type="button" onClick={() => void run(() => startInterview(selectedJobId, resumeVersionId, duration, repositories))}>開始模擬面試</button>
         {message && <p role="status" className="notice">{message}</p>}
       </section>
@@ -80,7 +80,15 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
         <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "retry"))}>再試一次</button>
       </>}
       <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "finish"))}>結束並查看結果</button>
-      {interview.status === "completed" && <InterviewResult interview={interview} />}
+      {interview.status === "completed" && <>
+        <InterviewResult interview={interview} />
+        <button type="button" onClick={() => {
+          socket.current?.close();
+          setAnswer("");
+          setMessage("");
+          setInterview(null);
+        }}>重新進行模擬面試</button>
+      </>}
       {message && <p role="status" className="notice">{message}</p>}
     </section>
   );

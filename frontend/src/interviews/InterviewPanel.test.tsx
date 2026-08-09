@@ -24,4 +24,17 @@ describe("InterviewPanel", () => {
     expect(await screen.findByText("請說明 Python")).toBeInTheDocument();
     expect(startInterview).toHaveBeenCalledWith(7, 3, 15, ["octo/demo"]);
   });
+
+  it("lets a member start another interview after viewing a completed result", async () => {
+    vi.mocked(startInterview).mockResolvedValue({
+      id: 5, status: "completed", duration_minutes: 15, remaining_seconds: 800,
+      coverage_target: 70, coverage: 70, interview_readiness: 75, composite_score: 72,
+      current_question: null, source_snapshot: { job_title: "Python Engineer", repositories: [] },
+      unevaluated_capabilities: [], critical_threshold_met: true, grade: "準備充分", evidence_cards: [],
+    });
+    render(<InterviewPanel selectedJobId={7} resumeVersionId={3} repositories={[]} />);
+    fireEvent.click(screen.getByRole("button", { name: /開始模擬面試/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "重新進行模擬面試" }));
+    expect(screen.getByRole("button", { name: /開始模擬面試/ })).toBeInTheDocument();
+  });
 });
