@@ -87,6 +87,15 @@ class InterviewService:
             now = self.now()
             blueprint = _capabilities(f"{job.title} {job.summary}")
             capabilities = _planned_capabilities(blueprint, draft.duration_minutes)
+            practice_round = len(
+                db.scalars(
+                    select(InterviewSession.id).where(
+                        InterviewSession.user_id == user.id,
+                        InterviewSession.selected_job_id == job.id,
+                        InterviewSession.resume_version_id == resume.id,
+                    )
+                ).all()
+            )
             interview = InterviewSession(
                 user_id=user.id,
                 selected_job_id=job.id,
@@ -108,10 +117,17 @@ class InterviewService:
                     "resume_match_score": analysis.score,
                     "role_package_version": "python-software-engineer-core-v1",
                     "rule_version": "goal-7-v1",
+                    "practice_round": practice_round,
                 },
                 capabilities=capabilities,
                 current_question=_question(
-                    capabilities[0], False, job.title, job.summary, blueprint, repositories
+                    capabilities[0],
+                    False,
+                    job.title,
+                    job.summary,
+                    blueprint,
+                    repositories,
+                    practice_round,
                 ),
                 created_at=now,
                 expires_at=now + timedelta(hours=24),
@@ -166,7 +182,9 @@ class InterviewService:
             )
             has_prior_evidence = any(card.capability == capability for card in cards)
             if score <= 1 and not has_prior_evidence:
-                interview.current_question = _basic_question(capability, interview.source_snapshot)
+                interview.current_question = _basic_question(
+                    capability, interview.source_snapshot, _practice_round(interview)
+                )
             elif score >= 2 and not has_prior_evidence:
                 interview.current_question = _question(
                     capability,
@@ -175,6 +193,7 @@ class InterviewService:
                     str(interview.source_snapshot.get("job_summary", "")),
                     _snapshot_capabilities(interview),
                     _snapshot_repositories(interview),
+                    _practice_round(interview),
                 )
             else:
                 interview.current_capability_index += 1
@@ -186,6 +205,7 @@ class InterviewService:
                         str(interview.source_snapshot.get("job_summary", "")),
                         _snapshot_capabilities(interview),
                         _snapshot_repositories(interview),
+                        _practice_round(interview),
                     )
                 else:
                     interview.current_question = None
@@ -406,6 +426,11 @@ def _snapshot_repositories(interview: InterviewSession) -> list[dict[str, object
     return [item for item in values if isinstance(item, dict)] if isinstance(values, list) else []
 
 
+def _practice_round(interview: InterviewSession) -> int:
+    value = interview.source_snapshot.get("practice_round", 0)
+    return value if isinstance(value, int) and value >= 0 else 0
+
+
 def _question(
     capability: str,
     follow_up: bool,
@@ -413,14 +438,28 @@ def _question(
     job_summary: str,
     requirements: list[str],
     repositories: list[dict[str, object]],
+    practice_round: int = 0,
 ) -> str:
     work_context = _job_context(job_summary)
     repository_prompt = _repository_prompt(repositories)
     if follow_up:
+        if practice_round:
+            return (
+                f"身為「{job_title}」的技術主管，第 {practice_round + 1} 輪演練我會改用"
+                f"「{_scenario(practice_round)}」的情境追問。針對「{work_context}」，"
+                f"請說明你的 {capability} 方案失敗時，如何判讀訊號、縮小問題並驗證修復。"
+            )
         return (
             f"身為「{job_title}」的技術主管，我會追問：針對「{work_context}」這個任務，"
             f"你剛才的 {capability} 方案若在上線後失敗，會先看哪些訊號、如何縮小問題，"
             "以及如何驗證修復沒有造成新的風險？"
+        )
+    if practice_round:
+        return (
+            f"你正在接受「{job_title}」技術主管的第 {practice_round + 1} 輪模擬面試。"
+            f"團隊情境是「{_scenario(practice_round)}」，工作仍需完成：{work_context}。"
+            f"請以 {capability} 說明你會怎麼實作、做出哪些取捨，以及如何證明能安全上線。"
+            f"{repository_prompt}"
         )
     return (
         f"你正在接受「{job_title}」技術主管的面試。團隊目前要處理：{work_context}。"
@@ -428,6 +467,18 @@ def _question(
         "先做什麼、怎麼降低風險、以及用什麼證據判斷可以上線。"
         f"{repository_prompt}"
     )
+
+
+def _scenario(practice_round: int) -> str:
+    scenarios = (
+        "尖峰流量下的重要 API 延遲持續升高",
+        "上游系統回傳不完整資料，可能影響既有客戶",
+        "正式環境要進行不可逆的資料結構調整",
+        "新功能需要在不影響舊版使用者的前提下逐步釋出",
+        "監控顯示錯誤率上升，但問題尚未能穩定重現",
+        "團隊必須在交期與自動化品質防線之間做取捨",
+    )
+    return scenarios[(practice_round - 1) % len(scenarios)]
 
 
 def _job_context(summary: str) -> str:
@@ -489,8 +540,13 @@ def _score(capability: str, answer: str) -> int:
     )
 
 
-def _basic_question(capability: str, snapshot: dict[str, object]) -> str:
+def _basic_question(capability: str, snapshot: dict[str, object], practice_round: int = 0) -> str:
     job_title = str(snapshot.get("job_title", "this role"))
+    if practice_round:
+        return (
+            f"第 {practice_round + 1} 輪要補強「{job_title}」的 {capability} 門檻（至少 2/4）。"
+            f"請以「{_scenario(practice_round)}」為背景，提出一個具體實作與驗證案例。"
+        )
     return (
         f"你剛才的回答不足以驗證「{job_title}」的 {capability} 門檻（至少 2/4）。"
         "請舉一個具體實作案例，說明做法與驗證方式。"

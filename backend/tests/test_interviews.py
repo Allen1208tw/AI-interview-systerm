@@ -242,6 +242,7 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
                 "duration_minutes": 15,
             },
         ).json()
+        first_question = interview["current_question"]
 
         assert "Platform API Engineer" in interview["current_question"]
         assert "正式環境" in interview["current_question"]
@@ -275,3 +276,13 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
         assert interview["status"] == "completed"
         assert interview["current_question"] is None
         assert interview["coverage"] >= 70
+        next_round = client.post(
+            "/api/v1/interviews",
+            json={
+                "selected_job_id": job["id"],
+                "resume_version_id": resume["id"],
+                "duration_minutes": 15,
+            },
+        ).json()
+        assert next_round["current_question"] != first_question
+        assert "第 2 輪模擬面試" in next_round["current_question"]
