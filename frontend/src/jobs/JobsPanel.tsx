@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { listVersions } from "../documents/api";
 import type { RepositorySelection } from "../github/RepositoryManagementPanel";
+import { InterviewPanel } from "../interviews/InterviewPanel";
 import {
   analyseJob,
   importJob,
@@ -69,12 +70,16 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [currentPage, setCurrentPage] = useState(1);
   const [hasResumeVersion, setHasResumeVersion] = useState(false);
+  const [resumeVersionId, setResumeVersionId] = useState<number | null>(null);
   const [detailStatus, setDetailStatus] = useState<Record<string, "loading" | "loaded" | "failed">>({});
   const requestedDetails = useRef(new Set<string>());
   const detailGeneration = useRef(0);
 
   useEffect(() => {
-    void listVersions("resume").then((versions) => setHasResumeVersion(versions.length > 0));
+    void listVersions("resume").then((versions) => {
+      setHasResumeVersion(versions.length > 0);
+      setResumeVersionId(versions[0]?.id ?? null);
+    });
   }, []);
 
   async function submit() {
@@ -246,6 +251,7 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
     try {
       const versions = await listVersions("resume");
       if (versions.length === 0) throw new Error("請先上傳履歷");
+      setResumeVersionId(versions[0].id);
       const result = await analyseJob(jobId, versions[0].id, repositories);
       setAnalysis(result);
       setInformationIssues(result.information_issues ?? []);
@@ -344,6 +350,13 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
             <p className="notice">部分 GitHub repository 無法讀取，已改以履歷與職缺繼續分析：{analysis.repository_warnings?.join(" ")}</p>
           )}
         </section>
+      )}
+      {analysis !== null && selectedJobId !== null && resumeVersionId !== null && (
+        <InterviewPanel
+          selectedJobId={selectedJobId}
+          resumeVersionId={resumeVersionId}
+          repositories={analysis.repository_evidence.map((item) => item.repository)}
+        />
       )}
       {results.length > 0 && (
         <label>

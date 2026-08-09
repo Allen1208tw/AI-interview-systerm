@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState } from "react";
+
+import { answerInterview, startInterview, transitionInterview, type Interview } from "./api";
+
+type Props = {
+  selectedJobId: number;
+  resumeVersionId: number;
+  repositories: string[];
+};
+
+const targets = { 15: 70, 30: 80, 45: 90 } as const;
+
+export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }: Props) {
+  const [duration, setDuration] = useState<15 | 30 | 45>(15);
+  const [interview, setInterview] = useState<Interview | null>(null);
+  const [answer, setAnswer] = useState("");
+  const [message, setMessage] = useState("");
+  const socket = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    if (interview?.status !== "active" || typeof WebSocket === "undefined") return undefined;
+    const protocol = location.protocol === "https:" ? "wss" : "ws";
+    const connection = new WebSocket(`${protocol}://${location.host}/api/v1/interviews/${interview.id}/ws`);
+    socket.current = connection;
+    connection.onmessage = (event) => {
+      const data = JSON.parse(String(event.data)) as Interview;
+      if (data.id === interview.id) setInterview(data);
+    };
+    connection.onerror = () => setMessage("即時連線暫時中斷，仍可重試或恢復面試。");
+    return () => connection.close();
+  }, [interview?.id, interview?.status]);
+
+  async function run(operation: () => Promise<Interview>) {
+    setMessage("");
+    try {
+      setInterview(await operation());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "面試操作失敗");
+    }
+  }
+
+  if (interview === null) {
+    return (
+      <section className="analysis-panel" aria-label="模擬面試">
+        <h3>模擬面試</h3>
+        <p>固定使用目前職缺、履歷與 GitHub 專案。未評估能力不算零分。</p>
+        <label>
+          面試時長
+          <select value={duration} onChange={(event) => setDuration(Number(event.target.value) as 15 | 30 | 45)}>
+            <option value={15}>15 分鐘（目標覆蓋 70%）</option>
+            <option value={30}>30 分鐘（目標覆蓋 80%）</option>
+            <option value={45}>45 分鐘（目標覆蓋 90%）</option>
+          </select>
+        </label>
+        <p>本次目標覆蓋：{targets[duration]}%；GitHub 來源：{repositories.join("、") || "未選擇"}。</p>
+        <p>關鍵門檻：Python 至少達到 2/4；未達標時會限制模擬分級。</p>
+        <button type="button" onClick={() => void run(() => startInterview(selectedJobId, resumeVersionId, duration, repositories))}>開始模擬面試</button>
+        {message && <p role="status" className="notice">{message}</p>}
+      </section>
+    );
+  }
+
+  return (
+    <section className="analysis-panel" aria-label="進行中的模擬面試">
+      <h3>模擬面試</h3>
+      <p>狀態：{interview.status}；剩餘：{Math.ceil(interview.remaining_seconds / 60)} 分鐘；能力覆蓋：{interview.coverage}%／目標 {interview.coverage_target}%</p>
+      {interview.current_question && <>
+        <p><strong>問題：</strong>{interview.current_question}</p>
+        <textarea aria-label="面試回答" value={answer} onChange={(event) => setAnswer(event.target.value)} />
+        <button type="button" disabled={!answer.trim()} onClick={() => void run(async () => {
+          const next = await answerInterview(interview.id, answer);
+          setAnswer("");
+          return next;
+        })}>送出回答</button>
+      </>}
+      {interview.status === "active" && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "pause"))}>暫停面試</button>}
+      {interview.status === "paused" && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "resume"))}>繼續面試</button>}
+      {interview.status === "processing_failed" && <>
+        <p className="notice">{interview.failure_message ?? "面試處理暫時失敗。"}</p>
+        <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "retry"))}>再試一次</button>
+      </>}
+      <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "finish"))}>結束並查看結果</button>
+      {interview.status === "completed" && <InterviewResult interview={interview} />}
+      {message && <p role="status" className="notice">{message}</p>}
+    </section>
+  );
+}
+
+function InterviewResult({ interview }: { interview: Interview }) {
+  return <>
+    <p>面試準備度：{interview.interview_readiness}；綜合分數：{interview.composite_score}；{interview.grade}</p>
+    <p>關鍵門檻：{interview.critical_threshold_met ? "已達標" : "未達標"}</p>
+    <p>未評估能力：{interview.unevaluated_capabilities.join("、") || "無"}</p>
+    <ul>{interview.evidence_cards.map((card, index) => (
+      <li key={`${card.capability}-${index}`}>
+        <strong>{card.capability}</strong>：{card.score}/4，{card.rationale}
+        <details><summary>查看評分證據</summary><p>問題：{card.question}</p><p>回答：{card.answer_excerpt}</p><p>信心：{card.confidence}</p></details>
+      </li>
+    ))}</ul>
+  </>;
+}

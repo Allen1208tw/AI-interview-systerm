@@ -1,0 +1,389 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth.models import User
+from app.auth.service import AuthError, AuthService
+from app.documents.models import DocumentVersion
+from app.jobs.models import JobAnalysis, JobAnalysisRepositoryEvidence, SelectedJob
+from app.matches.service import MatchError
+
+from .models import InterviewEvidenceCard, InterviewSession
+
+_TARGETS = {15: 70, 30: 80, 45: 90}
+
+
+@dataclass(frozen=True)
+class InterviewStart:
+    selected_job_id: int
+    resume_version_id: int
+    duration_minutes: int
+    repositories: list[str]
+
+
+class InterviewProcessor(Protocol):
+    def score(self, answer: str) -> int: ...
+
+
+class RuleBasedInterviewProcessor:
+    """Replaceable structured-assessment seam for the model-backed processor."""
+
+    def score(self, answer: str) -> int:
+        return _score(answer)
+
+
+class InterviewService:
+    def __init__(
+        self,
+        auth: AuthService,
+        now: Callable[[], datetime],
+        processor: InterviewProcessor | None = None,
+    ) -> None:
+        self.auth = auth
+        self.now = now
+        self.processor = processor or RuleBasedInterviewProcessor()
+
+    def start(self, token: str | None, draft: InterviewStart) -> dict[str, object]:
+        if draft.duration_minutes not in _TARGETS:
+            raise MatchError(422, "面試時長僅可選擇 15、30 或 45 分鐘。")
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            job = db.scalar(
+                select(SelectedJob).where(
+                    SelectedJob.id == draft.selected_job_id, SelectedJob.user_id == user.id
+                )
+            )
+            resume = db.scalar(
+                select(DocumentVersion).where(
+                    DocumentVersion.id == draft.resume_version_id,
+                    DocumentVersion.user_id == user.id,
+                    DocumentVersion.kind == "resume",
+                )
+            )
+            if job is None or resume is None:
+                raise MatchError(404, "找不到選定職缺或履歷版本。")
+            if "python" not in f"{job.title} {job.summary}".lower():
+                raise MatchError(409, "只有 Python 正式職類套件可開始完整模擬面試。")
+            analysis = db.scalar(
+                select(JobAnalysis)
+                .where(
+                    JobAnalysis.user_id == user.id,
+                    JobAnalysis.selected_job_id == job.id,
+                    JobAnalysis.resume_version_id == resume.id,
+                )
+                .order_by(JobAnalysis.analyzed_at.desc())
+            )
+            if analysis is None:
+                raise MatchError(409, "請先完成目前職缺與履歷的分析，再開始模擬面試。")
+            repositories = self._analysis_repositories(db, analysis.id)
+            if draft.repositories and set(draft.repositories) != {
+                str(item["repository"]) for item in repositories
+            }:
+                raise MatchError(422, "面試 GitHub 來源必須與已完成分析的來源一致。")
+            now = self.now()
+            blueprint = _capabilities(f"{job.title} {job.summary}")
+            capabilities = _planned_capabilities(blueprint, draft.duration_minutes)
+            interview = InterviewSession(
+                user_id=user.id,
+                selected_job_id=job.id,
+                resume_version_id=resume.id,
+                status="active",
+                duration_minutes=draft.duration_minutes,
+                remaining_seconds=draft.duration_minutes * 60,
+                source_snapshot={
+                    "job_title": job.title,
+                    "job_summary": job.summary,
+                    "resume_version_id": resume.id,
+                    "repositories": repositories,
+                    "full_capabilities": blueprint,
+                    "critical_thresholds": [{"capability": "Python", "minimum_score": 2}],
+                    "active_since": now.isoformat(),
+                    "resume_match_score": analysis.score,
+                    "role_package_version": "python-software-engineer-core-v1",
+                    "rule_version": "goal-7-v1",
+                },
+                capabilities=capabilities,
+                current_question=_question(capabilities[0], False),
+                created_at=now,
+                expires_at=now + timedelta(hours=24),
+                updated_at=now,
+            )
+            db.add(interview)
+            db.flush()
+            return self._serialise(interview, [])
+
+    def get(self, token: str | None, interview_id: int) -> dict[str, object]:
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            interview = self._owned(db, user.id, interview_id)
+            self._consume_remaining_time(interview)
+            return self._serialise(interview, self._cards(db, interview.id))
+
+    def answer(self, token: str | None, interview_id: int, answer: str) -> dict[str, object]:
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            interview = self._owned(db, user.id, interview_id)
+            if self._consume_remaining_time(interview):
+                return self._serialise(interview, self._cards(db, interview.id))
+            self._active(interview)
+            if interview.current_question is None or interview.current_capability_index >= len(
+                interview.capabilities
+            ):
+                raise MatchError(409, "本次面試已沒有可回答的問題，請結束並查看結果。")
+            cards = self._cards(db, interview.id)
+            capability = interview.capabilities[interview.current_capability_index]
+            try:
+                score = self.processor.score(answer)
+            except RuntimeError as error:
+                snapshot = dict(interview.source_snapshot)
+                snapshot["pending_answer"] = answer
+                snapshot["processing_failure"] = str(error) or "面試處理暫時失敗。"
+                interview.source_snapshot = snapshot
+                interview.status = "processing_failed"
+                interview.updated_at = self.now()
+                return self._serialise(interview, cards)
+            db.add(
+                InterviewEvidenceCard(
+                    session_id=interview.id,
+                    sequence=len(cards) + 1,
+                    capability=capability,
+                    question=interview.current_question or "",
+                    answer_excerpt=answer[:500],
+                    score=score,
+                    rationale=_rationale(score),
+                    confidence="medium",
+                    created_at=self.now(),
+                )
+            )
+            has_prior_evidence = any(card.capability == capability for card in cards)
+            if score <= 1 and not has_prior_evidence:
+                interview.current_question = _basic_question(capability)
+            elif score >= 2 and not has_prior_evidence:
+                interview.current_question = _question(capability, True)
+            else:
+                interview.current_capability_index += 1
+                interview.current_question = (
+                    _question(interview.capabilities[interview.current_capability_index], False)
+                    if interview.current_capability_index < len(interview.capabilities)
+                    else None
+                )
+            interview.updated_at = self.now()
+            db.flush()
+            return self._serialise(interview, self._cards(db, interview.id))
+
+    def pause(self, token: str | None, interview_id: int) -> dict[str, object]:
+        return self._transition(token, interview_id, "paused")
+
+    def retry(self, token: str | None, interview_id: int) -> dict[str, object]:
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            interview = self._owned(db, user.id, interview_id)
+            pending = interview.source_snapshot.get("pending_answer")
+            if interview.status != "processing_failed" or not isinstance(pending, str):
+                raise MatchError(409, "目前沒有可重試的面試處理。")
+            snapshot = dict(interview.source_snapshot)
+            snapshot.pop("pending_answer", None)
+            snapshot.pop("processing_failure", None)
+            snapshot["active_since"] = self.now().isoformat()
+            interview.source_snapshot = snapshot
+            interview.status = "active"
+        return self.answer(token, interview_id, pending)
+
+    def resume(self, token: str | None, interview_id: int) -> dict[str, object]:
+        return self._transition(token, interview_id, "active")
+
+    def finish(self, token: str | None, interview_id: int) -> dict[str, object]:
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            interview = self._owned(db, user.id, interview_id)
+            if self._consume_remaining_time(interview):
+                return self._serialise(interview, self._cards(db, interview.id))
+            cards = self._cards(db, interview.id)
+            interview.status = "completed"
+            interview.current_question = None
+            interview.updated_at = self.now()
+            return self._serialise(interview, cards)
+
+    def _transition(self, token: str | None, interview_id: int, target: str) -> dict[str, object]:
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            interview = self._owned(db, user.id, interview_id)
+            if self._consume_remaining_time(interview):
+                return self._serialise(interview, self._cards(db, interview.id))
+            if target == "active" and interview.status != "paused":
+                raise MatchError(409, "只有暫停中的面試可以恢復。")
+            if target == "paused" and interview.status != "active":
+                raise MatchError(409, "只有進行中的面試可以暫停。")
+            interview.status = target
+            snapshot = dict(interview.source_snapshot)
+            snapshot["active_since"] = self.now().isoformat() if target == "active" else None
+            interview.source_snapshot = snapshot
+            interview.updated_at = self.now()
+            return self._serialise(interview, self._cards(db, interview.id))
+
+    def _user(self, token: str | None) -> User:
+        try:
+            return self.auth.authenticate(token)
+        except AuthError as error:
+            raise MatchError(error.status_code, error.detail) from error
+
+    def _owned(self, db: Session, user_id: int, interview_id: int) -> InterviewSession:
+        interview = db.scalar(
+            select(InterviewSession).where(
+                InterviewSession.id == interview_id, InterviewSession.user_id == user_id
+            )
+        )
+        if interview is None:
+            raise MatchError(404, "找不到面試。")
+        return interview
+
+    def _active(self, interview: InterviewSession) -> None:
+        if interview.status != "active":
+            raise MatchError(409, "面試目前未在進行中。")
+
+    def _consume_remaining_time(self, interview: InterviewSession) -> bool:
+        now = self.now()
+        if now > interview.expires_at:
+            interview.status = "expired"
+            interview.current_question = None
+            return True
+        if interview.status != "active":
+            return interview.status == "expired"
+        active_since = interview.source_snapshot.get("active_since")
+        if isinstance(active_since, str):
+            elapsed = max(0, int((now - datetime.fromisoformat(active_since)).total_seconds()))
+            interview.remaining_seconds = max(0, interview.remaining_seconds - elapsed)
+        snapshot = dict(interview.source_snapshot)
+        snapshot["active_since"] = now.isoformat()
+        interview.source_snapshot = snapshot
+        if interview.remaining_seconds == 0:
+            interview.status = "expired"
+            interview.current_question = None
+            return True
+        return False
+
+    def _analysis_repositories(self, db: Session, analysis_id: int) -> list[dict[str, object]]:
+        return [
+            {
+                "repository": item.repository,
+                "branch": item.branch,
+                "commit": item.commit_sha,
+            }
+            for item in db.scalars(
+                select(JobAnalysisRepositoryEvidence).where(
+                    JobAnalysisRepositoryEvidence.analysis_id == analysis_id
+                )
+            ).all()
+        ]
+
+    def _cards(self, db: Session, interview_id: int) -> list[InterviewEvidenceCard]:
+        return list(
+            db.scalars(
+                select(InterviewEvidenceCard)
+                .where(InterviewEvidenceCard.session_id == interview_id)
+                .order_by(InterviewEvidenceCard.sequence)
+            ).all()
+        )
+
+    def _serialise(
+        self, interview: InterviewSession, cards: list[InterviewEvidenceCard]
+    ) -> dict[str, object]:
+        latest = {card.capability: card for card in cards}
+        evaluated = set(latest)
+        readiness = _weighted_readiness(latest)
+        full_capabilities = interview.source_snapshot.get(
+            "full_capabilities", interview.capabilities
+        )
+        all_capabilities = (
+            full_capabilities if isinstance(full_capabilities, list) else interview.capabilities
+        )
+        coverage = round(len(evaluated) / len(all_capabilities) * 100) if all_capabilities else 0
+        critical_threshold_met = latest.get("Python") is not None and latest["Python"].score >= 2
+        resume_match = interview.source_snapshot.get("resume_match_score", 0)
+        resume_score = resume_match if isinstance(resume_match, int | float) else 0
+        composite = round(resume_score * 0.3 + readiness * 0.7)
+        return {
+            "id": interview.id,
+            "status": interview.status,
+            "duration_minutes": interview.duration_minutes,
+            "remaining_seconds": interview.remaining_seconds,
+            "coverage_target": _TARGETS[interview.duration_minutes],
+            "coverage": coverage,
+            "interview_readiness": readiness,
+            "composite_score": composite,
+            "current_question": interview.current_question,
+            "failure_message": interview.source_snapshot.get("processing_failure"),
+            "source_snapshot": interview.source_snapshot,
+            "unevaluated_capabilities": [
+                item for item in all_capabilities if item not in evaluated
+            ],
+            "critical_threshold_met": critical_threshold_met,
+            "grade": _grade(readiness, critical_threshold_met),
+            "evidence_cards": [
+                {
+                    "capability": card.capability,
+                    "question": card.question,
+                    "answer_excerpt": card.answer_excerpt,
+                    "score": card.score,
+                    "rationale": card.rationale,
+                    "confidence": card.confidence,
+                }
+                for card in cards
+            ],
+        }
+
+
+def _capabilities(text: str) -> list[str]:
+    capabilities = ["Python"]
+    for word, label in (
+        ("fastapi", "FastAPI"),
+        ("docker", "Docker"),
+        ("sql", "SQL"),
+        ("test", "Testing"),
+    ):
+        if word in text.lower():
+            capabilities.append(label)
+    return capabilities
+
+
+def _planned_capabilities(capabilities: list[str], duration_minutes: int) -> list[str]:
+    target_count = max(1, -(-len(capabilities) * _TARGETS[duration_minutes] // 100))
+    return capabilities[:target_count]
+
+
+def _question(capability: str, follow_up: bool) -> str:
+    return f"請說明你如何在實務中{'處理更深入的取捨並' if follow_up else ''}運用 {capability}。"
+
+
+def _score(answer: str) -> int:
+    words = max(len(answer.split()), len(answer.strip()) // 12)
+    return (
+        4 if words >= 18 else 3 if words >= 10 else 2 if words >= 4 else 1 if answer.strip() else 0
+    )
+
+
+def _basic_question(capability: str) -> str:
+    return f"請先用自己的話說明 {capability} 的基本用途，並舉一個簡單例子。"
+
+
+def _rationale(score: int) -> str:
+    return "回答包含充分且具體的實務說明。" if score >= 3 else "回答仍需補充具體做法與取捨。"
+
+
+def _weighted_readiness(cards: dict[str, InterviewEvidenceCard]) -> int:
+    weights = {"Python": 40, "FastAPI": 25, "Docker": 15, "SQL": 10, "Testing": 10}
+    total_weight = sum(weights.get(capability, 10) for capability in cards)
+    if total_weight == 0:
+        return 0
+    score = sum(card.score / 4 * weights.get(capability, 10) for capability, card in cards.items())
+    return round(score / total_weight * 100)
+
+
+def _grade(readiness: int, critical_threshold_met: bool) -> str:
+    if not critical_threshold_met:
+        return "關鍵門檻未達"
+    return "準備充分" if readiness >= 75 else "持續準備"

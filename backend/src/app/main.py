@@ -18,6 +18,8 @@ from app.github.routes import create_github_router
 from app.health.probes import get_health_service
 from app.health.routes import create_health_router
 from app.health.service import HealthService
+from app.interviews.routes import create_interviews_router
+from app.interviews.service import InterviewProcessor
 from app.jobs.openai import OpenAIResumeAnalyzer, unavailable_analyzer
 from app.jobs.provider import JobSearchProvider, default_job_search_provider
 from app.jobs.routes import create_jobs_router
@@ -62,6 +64,7 @@ def create_app(
     job_analyzer: JobAnalyzer | None = None,
     github_client: GitHubAppClient | None = None,
     preflight_extractor: Extractor | None = None,
+    interview_processor: InterviewProcessor | None = None,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 
@@ -142,6 +145,7 @@ def create_app(
             github_client,
         )
     )
+    app.include_router(create_interviews_router(auth_provider, interview_processor))
 
     @app.get("/api/v1/health/live")
     def liveness() -> dict[str, str]:

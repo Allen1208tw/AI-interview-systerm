@@ -1,0 +1,176 @@
+from datetime import UTC, datetime
+
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+class Mailer:
+    def send_code(self, recipient: str, code: str, smtp_settings: dict[str, object]) -> None:
+        del recipient, code, smtp_settings
+
+    def send_test(self, recipient: str, smtp_settings: dict[str, object]) -> None:
+        del recipient, smtp_settings
+
+
+def test_member_can_start_answer_pause_resume_and_finish_an_interview() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=Mailer(),
+        now=lambda: datetime(2026, 8, 9, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify", json={"email": "member@example.com", "code": "482913"}
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "Python FastAPI developer", "source_type": "text"},
+        ).json()
+        job = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "manual",
+                "external_id": "interview-job",
+                "title": "Python Engineer",
+                "summary": "Python FastAPI Docker",
+                "url": "https://example.com/job",
+            },
+        ).json()
+        assert (
+            client.post(
+                "/api/v1/jobs/analyze",
+                json={"selected_job_id": job["id"], "resume_version_id": resume["id"]},
+            ).status_code
+            == 200
+        )
+
+        created = client.post(
+            "/api/v1/interviews",
+            json={
+                "selected_job_id": job["id"],
+                "resume_version_id": resume["id"],
+                "duration_minutes": 15,
+            },
+        )
+        assert created.status_code == 201
+        session = created.json()
+        assert session["coverage_target"] == 70
+        assert session["source_snapshot"]["repositories"] == []
+
+        with client.websocket_connect(f"/api/v1/interviews/{session['id']}/ws") as websocket:
+            assert websocket.receive_json()["current_question"] is not None
+            websocket.send_json(
+                {
+                    "action": "answer",
+                    "answer": (
+                        "I built and deployed a FastAPI service with Docker, tests, logging, "
+                        "and rollback steps."
+                    ),
+                }
+            )
+            assert websocket.receive_json()["current_question"] is not None
+
+        assert client.post(f"/api/v1/interviews/{session['id']}/resume").status_code == 200
+        answered = client.post(
+            f"/api/v1/interviews/{session['id']}/answers",
+            json={
+                "answer": (
+                    "I built and deployed a FastAPI service with Docker, tests, logging, "
+                    "and rollback steps."
+                )
+            },
+        )
+        assert answered.status_code == 200
+        assert answered.json()["current_question"] is not None
+        paused = client.post(f"/api/v1/interviews/{session['id']}/pause")
+        assert paused.json()["status"] == "paused"
+        resumed = client.post(f"/api/v1/interviews/{session['id']}/resume")
+        assert resumed.json()["status"] == "active"
+        result = client.post(f"/api/v1/interviews/{session['id']}/finish")
+        assert result.status_code == 200
+        assert result.json()["interview_readiness"] > 0
+        assert result.json()["evidence_cards"][0]["capability"] == "Python"
+        assert result.json()["critical_threshold_met"] is True
+        assert (
+            client.post(
+                f"/api/v1/interviews/{session['id']}/answers", json={"answer": "late answer"}
+            ).status_code
+            == 409
+        )
+
+
+def test_interview_snapshot_is_owned_and_immutable() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        mailer=Mailer(),
+        now=lambda: datetime(2026, 8, 9, tzinfo=UTC),
+        verification_code=lambda: "482913",
+        smtp_ready=True,
+    )
+    with TestClient(app) as client:
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.post(
+            "/api/v1/auth/register/verify", json={"email": "member@example.com", "code": "482913"}
+        )
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "member@example.com", "password": "Member-password-123"},
+        )
+        client.cookies.set("session", login.cookies.get("session"))
+        resume = client.post(
+            "/api/v1/documents/versions",
+            json={"kind": "resume", "raw_text": "Python", "source_type": "text"},
+        ).json()
+        job = client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "manual",
+                "external_id": "immutable-job",
+                "title": "Python Engineer",
+                "summary": "Python",
+                "url": "https://example.com/job",
+            },
+        ).json()
+        assert (
+            client.post(
+                "/api/v1/jobs/analyze",
+                json={"selected_job_id": job["id"], "resume_version_id": resume["id"]},
+            ).status_code
+            == 200
+        )
+        created = client.post(
+            "/api/v1/interviews",
+            json={
+                "selected_job_id": job["id"],
+                "resume_version_id": resume["id"],
+                "duration_minutes": 30,
+            },
+        ).json()
+        client.post(
+            "/api/v1/jobs/select",
+            json={
+                "source": "manual",
+                "external_id": "immutable-job",
+                "title": "Changed",
+                "summary": "Changed",
+                "url": "https://example.com/job",
+            },
+        )
+        loaded = client.get(f"/api/v1/interviews/{created['id']}")
+    assert loaded.status_code == 200
+    assert loaded.json()["source_snapshot"]["job_title"] == "Python Engineer"
