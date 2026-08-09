@@ -177,25 +177,24 @@ class InterviewService:
                 interview.status = "processing_failed"
                 interview.updated_at = self.now()
                 return self._serialise(interview, cards)
-            db.add(
-                InterviewEvidenceCard(
-                    session_id=interview.id,
-                    sequence=len(cards) + 1,
-                    capability=capability,
-                    question=interview.current_question or "",
-                    answer_excerpt=answer[:500],
-                    score=score,
-                    rationale=_rationale(score),
-                    confidence="medium",
-                    created_at=self.now(),
-                )
+            evidence_card = InterviewEvidenceCard(
+                session_id=interview.id,
+                sequence=len(cards) + 1,
+                capability=capability,
+                question=interview.current_question or "",
+                answer_excerpt=answer[:500],
+                score=score,
+                rationale=_rationale(score),
+                confidence="medium",
+                created_at=self.now(),
             )
             asked_questions = self._historical_questions(
                 db, user.id, interview.selected_job_id, interview.resume_version_id
             ) | {interview.current_question or ""}
             has_prior_evidence = any(card.capability == capability for card in cards)
-            if score <= 1 and not has_prior_evidence:
-                interview.current_question = self._next_question(
+            try:
+                if score <= 1 and not has_prior_evidence:
+                    interview.current_question = self._next_question(
                     asked_questions,
                     capability,
                     True,
@@ -205,11 +204,11 @@ class InterviewService:
                     _snapshot_repositories(interview),
                     _practice_round(interview),
                     interview.current_capability_index,
-                )
-            else:
-                interview.current_capability_index += 1
-                if interview.current_capability_index < len(interview.capabilities):
-                    interview.current_question = self._next_question(
+                    )
+                else:
+                    interview.current_capability_index += 1
+                    if interview.current_capability_index < len(interview.capabilities):
+                        interview.current_question = self._next_question(
                         asked_questions,
                         interview.capabilities[interview.current_capability_index],
                     False,
@@ -219,10 +218,19 @@ class InterviewService:
                     _snapshot_repositories(interview),
                     _practice_round(interview),
                         interview.current_capability_index,
-                    )
-                else:
-                    interview.current_question = None
-                    interview.status = "completed"
+                        )
+                    else:
+                        interview.current_question = None
+                        interview.status = "completed"
+            except RuntimeError as error:
+                snapshot = dict(interview.source_snapshot)
+                snapshot["pending_answer"] = answer
+                snapshot["processing_failure"] = str(error) or "下一題準備暫時失敗。"
+                interview.source_snapshot = snapshot
+                interview.status = "processing_failed"
+                interview.updated_at = self.now()
+                return self._serialise(interview, cards)
+            db.add(evidence_card)
             interview.updated_at = self.now()
             db.flush()
             return self._serialise(interview, self._cards(db, interview.id))

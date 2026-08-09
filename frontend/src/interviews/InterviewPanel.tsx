@@ -58,6 +58,7 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
   const [interview, setInterview] = useState<Interview | null>(null);
   const [answer, setAnswer] = useState("");
   const [message, setMessage] = useState("");
+  const [isPreparingQuestion, setIsPreparingQuestion] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const expirySyncInterviewId = useRef<number | null>(null);
 
@@ -92,6 +93,22 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
       setInterview(await operation());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "面試操作失敗");
+    }
+  }
+
+  async function submitAnswer() {
+    if (interview === null || !answer.trim()) return;
+    setIsPreparingQuestion(true);
+    setMessage("正在根據回答準備下一題…");
+    try {
+      const next = await answerInterview(interview.id, answer);
+      setAnswer("");
+      setInterview(next);
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "面試操作失敗");
+    } finally {
+      setIsPreparingQuestion(false);
     }
   }
 
@@ -138,11 +155,9 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
           value={answer}
           onChange={(event) => setAnswer(event.target.value)}
         />
-        <button type="button" disabled={!answer.trim()} onClick={() => void run(async () => {
-          const next = await answerInterview(interview.id, answer);
-          setAnswer("");
-          return next;
-        })}>送出回答</button>
+        <button type="button" disabled={!answer.trim() || isPreparingQuestion} onClick={() => void submitAnswer()}>
+          {isPreparingQuestion ? "正在準備下一題…" : "送出回答"}
+        </button>
       </>}
       {interview.status === "active" && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "pause"))}>暫停面試</button>}
       {interview.status === "paused" && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "resume"))}>繼續面試</button>}
