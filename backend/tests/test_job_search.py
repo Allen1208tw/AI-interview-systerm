@@ -12,13 +12,45 @@ from app.jobs.provider import (
     _extract_detail_counts,
     _is_allowed_1111_job_url,
 )
-from app.jobs.service import _complete_assessment, source_status_issues
+from app.jobs.service import (
+    _complete_assessment,
+    job_information_sufficiency,
+    source_health,
+    source_status_issues,
+)
 from app.main import create_app
 
 
 class FakeMailer(Mailer):
     def send_verification_code(self, email: str, code: str) -> None:
         pass
+
+
+def test_source_health_explains_blocked_source_without_bypassing_it() -> None:
+    health = source_health({"1111": "partially_blocked"})
+
+    assert health == [
+        {
+            "source": "1111",
+            "status": "partially_blocked",
+            "message": "部分搜尋頁面要求驗證或暫時拒絕讀取。",
+            "remedy": "請稍後重試、調整搜尋條件，或貼上職缺原文後再分析。",
+        }
+    ]
+    assert source_status_issues({"1111": "partially_blocked"})[0]["code"] == "job_source_blocked"
+
+
+def test_job_information_sufficiency_requires_content_and_requirements() -> None:
+    empty = JobListing("1111", "empty", "Python Engineer", "", "", "", "", "", "https://example.test/empty")
+    complete = JobListing(
+        "1111", "complete", "Python Engineer", "", "", "", "",
+        "Requirements: Python, FastAPI, PostgreSQL", "https://example.test/complete",
+    )
+
+    assert job_information_sufficiency(empty)["level"] == "insufficient"
+    assert not job_information_sufficiency(empty)["can_analyze"]
+    assert job_information_sufficiency(complete)["level"] == "sufficient"
+    assert job_information_sufficiency(complete)["can_analyze"]
 
 
 class FakeJobProvider:
@@ -317,6 +349,7 @@ def test_member_can_search_jobs_by_keyword() -> None:
         "keyword": "Python",
         "locations": [],
         "source_status": {},
+        "source_health": [],
         "information_issues": [],
         "results": [
             {

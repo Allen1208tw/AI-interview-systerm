@@ -59,6 +59,20 @@ class InformationIssue(TypedDict):
     evidence: list[str]
 
 
+class SourceHealth(TypedDict):
+    source: str
+    status: str
+    message: str
+    remedy: str
+
+
+class JobInformationSufficiency(TypedDict):
+    level: Literal["sufficient", "partial", "insufficient"]
+    can_analyze: bool
+    message: str
+    issues: list[InformationIssue]
+
+
 class JobSearchService:
     def __init__(
         self,
@@ -150,7 +164,11 @@ class JobSearchService:
             )
             db.add(snapshot)
             db.flush()
-            return {"id": selected.id, **listing.serialise()}
+            return {
+                "id": selected.id,
+                **listing.serialise(),
+                "information_sufficiency": job_information_sufficiency(listing),
+            }
 
     def details(
         self, token: str | None, listings: list[JobListing]
@@ -435,6 +453,36 @@ def _issue(
     }
 
 
+def source_health(statuses: dict[str, str]) -> list[SourceHealth]:
+    health: list[SourceHealth] = []
+    for source, status in statuses.items():
+        if status == "ok":
+            health.append(
+                SourceHealth(
+                    source=source,
+                    status=status,
+                    message="來源可正常讀取。",
+                    remedy="",
+                )
+            )
+            continue
+        if status == "blocked":
+            message = "來源要求驗證或暫時拒絕讀取。"
+        elif status == "partially_blocked":
+            message = "部分搜尋頁面要求驗證或暫時拒絕讀取。"
+        else:
+            message = "來源暫時無法讀取。"
+        health.append(
+            SourceHealth(
+                source=source,
+                status=status,
+                message=message,
+                remedy="請稍後重試、調整搜尋條件，或貼上職缺原文後再分析。",
+            )
+        )
+    return health
+
+
 def source_status_issues(statuses: dict[str, str]) -> list[InformationIssue]:
     issues: list[InformationIssue] = []
     for source, status in statuses.items():
@@ -463,6 +511,29 @@ def source_status_issues(statuses: dict[str, str]) -> list[InformationIssue]:
             )
         )
     return issues
+
+
+def job_information_sufficiency(job: JobListing) -> JobInformationSufficiency:
+    issues = _job_content_issues(job.summary)
+    if not issues:
+        return JobInformationSufficiency(
+            level="sufficient",
+            can_analyze=True,
+            message="職缺內容包含可辨識的需求，可進行精準分析。",
+            issues=[],
+        )
+    if not job.summary.strip():
+        level: Literal["partial", "insufficient"] = "insufficient"
+        message = "職缺缺少工作內容，無法進行精準分析。"
+    else:
+        level = "partial"
+        message = "職缺內容不足以辨識技術或資格門檻。"
+    return JobInformationSufficiency(
+        level=level,
+        can_analyze=False,
+        message=message,
+        issues=issues,
+    )
 
 
 def _missing_analysis_context(

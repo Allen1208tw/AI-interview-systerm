@@ -10,8 +10,10 @@ import {
   searchJobs,
   selectJob,
   type InformationIssue,
+  type JobInformationSufficiency,
   type JobAnalysis,
   type JobListing,
+  type SourceHealth,
 } from "./api";
 
 const TAIWAN_LOCATIONS = [
@@ -58,6 +60,8 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
   const [informationIssues, setInformationIssues] = useState<InformationIssue[]>([]);
+  const [sourceHealth, setSourceHealth] = useState<SourceHealth[]>([]);
+  const [selectedSufficiency, setSelectedSufficiency] = useState<JobInformationSufficiency | null>(null);
   const [pastedTitle, setPastedTitle] = useState("");
   const [pastedUrl, setPastedUrl] = useState("");
   const [pastedContent, setPastedContent] = useState("");
@@ -84,6 +88,7 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
       setDetailStatus({});
       setResults(search.results);
       setInformationIssues(search.information_issues ?? []);
+      setSourceHealth(search.source_health ?? []);
       const unavailable = Object.entries(search.source_status)
         .filter(([, status]) => status !== "ok")
         .map(([source, status]) => `${source}：${status === "blocked"
@@ -100,8 +105,10 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
       setLocalFilter("");
       setSelected(null);
       setSelectedJobId(null);
+      setSelectedSufficiency(null);
     } catch (error) {
       setInformationIssues([]);
+      setSourceHealth([]);
       setMessage(error instanceof Error ? error.message : "職缺搜尋失敗");
     } finally {
       setBusy(false);
@@ -144,6 +151,7 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
   }, [hasResumeVersion, results.length, selectedJobId]);
   const displayedInformationIssues = [
     ...informationIssues,
+    ...(selectedSufficiency?.issues ?? []),
     ...preAnalysisIssues.filter((issue) => (
       !informationIssues.some((current) => current.code === issue.code)
     )),
@@ -196,6 +204,7 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
       setSelected(chosen.external_id);
       setSelectedJobId(chosen.id ?? null);
       setInformationIssues([]);
+      setSelectedSufficiency(chosen.information_sufficiency ?? null);
       setPastedTitle("");
       setPastedUrl("");
       setPastedContent("");
@@ -214,6 +223,7 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
       setSelected(job.external_id);
       setSelectedJobId(chosen.id ?? null);
       setInformationIssues([]);
+      setSelectedSufficiency(chosen.information_sufficiency ?? null);
       setResults((current) => current.map((item) => (
         item.source === job.source && item.external_id === job.external_id ? chosen : item
       )));
@@ -279,6 +289,25 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
         {busy ? "搜尋中，請稍候…" : "搜尋職缺"}
       </button>
       {message && <p className="notice" role="status">{message}</p>}
+      {sourceHealth.length > 0 && (
+        <section className="source-health" aria-label="職缺來源狀態">
+          <h3>職缺來源狀態</h3>
+          <ul>
+            {sourceHealth.map((item) => (
+              <li key={item.source}>
+                <strong>{item.source}</strong>：{item.message}
+                {item.remedy && <p>建議：{item.remedy}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {selectedSufficiency !== null && (
+        <section className={`information-sufficiency information-sufficiency-${selectedSufficiency.level}`} aria-label="選定職缺的資料充分度">
+          <h3>選定職缺的資料充分度</h3>
+          <p>{selectedSufficiency.message}</p>
+        </section>
+      )}
       {displayedInformationIssues.length > 0 && (
         <section className="information-issues" aria-label="資料完整度與下一步">
           <h3>資料完整度與下一步</h3>
@@ -394,7 +423,7 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
                         : "查詢精確人數中…"}</td>
                   <td>
                     <button type="button" disabled={busy} onClick={() => void chooseJob(job)}>{selected === job.external_id ? "已選定" : "選定職缺"}</button>
-                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion} onClick={() => void analyseSelected()}>開始分析</button>
+                    <button type="button" disabled={selected !== job.external_id || busy || !hasResumeVersion || selectedSufficiency?.can_analyze === false} onClick={() => void analyseSelected()}>開始分析</button>
                   </td>
                 </tr>
               ))}

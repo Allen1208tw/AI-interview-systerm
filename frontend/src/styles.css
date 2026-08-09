@@ -400,6 +400,19 @@ button:disabled {
   padding-left: 1.25rem;
 }
 
+.source-health,
+.information-sufficiency {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #d9e1ec;
+  border-radius: 0.6rem;
+  background: #fff;
+}
+
+.information-sufficiency-sufficient { border-color: #82c9a5; }
+.information-sufficiency-partial { border-color: #e5b75b; }
+.information-sufficiency-insufficient { border-color: #e59691; }
+
 .match-scope-controls,
 .score-breakdown {
   display: grid;

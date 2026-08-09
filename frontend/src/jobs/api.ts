@@ -13,6 +13,7 @@ export type JobListing = {
   url: string;
   applicant_count?: string;
   applicant_count_kind?: "search_range" | "detail_exact" | "unavailable";
+  information_sufficiency?: JobInformationSufficiency;
 };
 
 export type InformationIssue = {
@@ -24,6 +25,20 @@ export type InformationIssue = {
   source: string;
   remedy: string;
   evidence?: string[];
+};
+
+export type SourceHealth = {
+  source: string;
+  status: "ok" | "blocked" | "partially_blocked" | "unavailable";
+  message: string;
+  remedy: string;
+};
+
+export type JobInformationSufficiency = {
+  level: "sufficient" | "partial" | "insufficient";
+  can_analyze: boolean;
+  message: string;
+  issues: InformationIssue[];
 };
 
 export class InformationIssuesError extends Error {
@@ -64,6 +79,7 @@ export type JobAnalysis = {
 export async function searchJobs(keyword: string, locations: string[]): Promise<{
   results: JobListing[];
   source_status: Record<string, string>;
+  source_health?: SourceHealth[];
   information_issues?: InformationIssue[];
 }> {
   const response = await fetch("/api/v1/jobs/search", {
@@ -76,12 +92,14 @@ export async function searchJobs(keyword: string, locations: string[]): Promise<
     detail?: string;
     results?: JobListing[];
     source_status?: Record<string, string>;
+    source_health?: SourceHealth[];
     information_issues?: InformationIssue[];
   };
   if (!response.ok) throw new Error(body.detail ?? "職缺搜尋失敗");
   return {
     results: body.results ?? [],
     source_status: body.source_status ?? {},
+    source_health: body.source_health ?? [],
     information_issues: body.information_issues ?? [],
   };
 }

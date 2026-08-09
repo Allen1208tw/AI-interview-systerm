@@ -10,7 +10,7 @@ from app.matches.evidence import RepositoryEvidenceService, RepositorySelection
 from app.matches.service import MatchError
 
 from .provider import JobListing, JobSearchProvider
-from .service import JobSearchError, JobSearchService, source_status_issues
+from .service import JobSearchError, JobSearchService, source_health, source_status_issues
 
 
 class JobSearchRequest(BaseModel):
@@ -80,6 +80,7 @@ def create_jobs_router(
             "keyword": payload.keyword.strip(),
             "locations": payload.locations,
             "source_status": source_status,
+            "source_health": source_health(source_status),
             "information_issues": source_status_issues(source_status),
             "results": [item.serialise() for item in results],
         }
