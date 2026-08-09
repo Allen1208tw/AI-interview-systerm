@@ -66,7 +66,13 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
       <p>狀態：{interview.status}；剩餘：{Math.ceil(interview.remaining_seconds / 60)} 分鐘；能力覆蓋：{interview.coverage}%／目標 {interview.coverage_target}%</p>
       {interview.current_question && <>
         <p><strong>問題：</strong>{interview.current_question}</p>
-        <textarea aria-label="面試回答" value={answer} onChange={(event) => setAnswer(event.target.value)} />
+        <textarea
+          aria-label="面試回答"
+          className="interview-answer"
+          rows={10}
+          value={answer}
+          onChange={(event) => setAnswer(event.target.value)}
+        />
         <button type="button" disabled={!answer.trim()} onClick={() => void run(async () => {
           const next = await answerInterview(interview.id, answer);
           setAnswer("");

@@ -110,7 +110,9 @@ class InterviewService:
                     "rule_version": "goal-7-v1",
                 },
                 capabilities=capabilities,
-                current_question=_question(capabilities[0], False, job.title, blueprint),
+                current_question=_question(
+                    capabilities[0], False, job.title, job.summary, blueprint
+                ),
                 created_at=now,
                 expires_at=now + timedelta(hours=24),
                 updated_at=now,
@@ -170,6 +172,7 @@ class InterviewService:
                     capability,
                     True,
                     str(interview.source_snapshot.get("job_title", "this role")),
+                    str(interview.source_snapshot.get("job_summary", "")),
                     _snapshot_capabilities(interview),
                 )
             else:
@@ -179,6 +182,7 @@ class InterviewService:
                         interview.capabilities[interview.current_capability_index],
                         False,
                         str(interview.source_snapshot.get("job_title", "this role")),
+                        str(interview.source_snapshot.get("job_summary", "")),
                         _snapshot_capabilities(interview),
                     )
                 else:
@@ -396,18 +400,32 @@ def _snapshot_capabilities(interview: InterviewSession) -> list[str]:
 
 
 def _question(
-    capability: str, follow_up: bool, job_title: str, requirements: list[str]
+    capability: str,
+    follow_up: bool,
+    job_title: str,
+    job_summary: str,
+    requirements: list[str],
 ) -> str:
     requirement_text = "、".join(requirements)
+    work_context = _job_context(job_summary)
     if follow_up:
         return (
-            f"針對「{job_title}」的 {capability} 關鍵門檻（至少 2/4），"
+            f"「{job_title}」的工作內容是：{work_context}。針對 {capability} "
+            "關鍵門檻（至少 2/4），"
             "請說明你會如何實作、驗證成效，以及遇到失敗時如何處理。"
         )
     return (
-        f"「{job_title}」需要 {requirement_text}。請以一個實際情境說明你如何運用 "
+        f"「{job_title}」需要 {requirement_text}，工作內容是：{work_context}。"
+        "請以這個工作情境說明你如何運用 "
         f"{capability} 完成這個職缺會遇到的工作，並說明你的技術取捨。"
     )
+
+
+def _job_context(summary: str) -> str:
+    collapsed = " ".join(summary.split())
+    if not collapsed:
+        return "職缺描述未提供具體工作內容"
+    return f"{collapsed[:240]}…" if len(collapsed) > 240 else collapsed
 
 
 def _score(capability: str, answer: str) -> int:

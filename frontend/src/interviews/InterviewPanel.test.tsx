@@ -22,6 +22,7 @@ describe("InterviewPanel", () => {
     expect(screen.getByText(/固定使用目前職缺/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "開始模擬面試" }));
     expect(await screen.findByText("請說明 Python")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "面試回答" })).toHaveAttribute("rows", "10");
     expect(startInterview).toHaveBeenCalledWith(7, 3, 15, ["octo/demo"]);
   });
 

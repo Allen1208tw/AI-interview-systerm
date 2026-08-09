@@ -228,6 +228,7 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
 
         assert "Platform API Engineer" in interview["current_question"]
         assert "FastAPI" in interview["current_question"]
+        assert "production APIs" in interview["current_question"]
         threshold_capabilities = {
             item["capability"] for item in interview["source_snapshot"]["critical_thresholds"]
         }
