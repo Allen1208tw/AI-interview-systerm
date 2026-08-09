@@ -9,6 +9,7 @@ type Props = {
 };
 
 const targets = { 15: 70, 30: 80, 45: 90 } as const;
+const minimumQuestionCounts = { 15: 3, 30: 7, 45: 10 } as const;
 
 function formatRemainingTime(seconds: number) {
   const safeSeconds = Math.max(0, seconds);
@@ -102,12 +103,12 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
         <label>
           面試時長
           <select value={duration} onChange={(event) => setDuration(Number(event.target.value) as 15 | 30 | 45)}>
-            <option value={15}>15 分鐘（目標覆蓋 70%）</option>
-            <option value={30}>30 分鐘（目標覆蓋 80%）</option>
-            <option value={45}>45 分鐘（目標覆蓋 90%）</option>
+            <option value={15}>15 分鐘（至少 3 題；目標覆蓋 70%）</option>
+            <option value={30}>30 分鐘（至少 7 題；目標覆蓋 80%）</option>
+            <option value={45}>45 分鐘（至少 10 題；目標覆蓋 90%）</option>
           </select>
         </label>
-        <p>本次目標覆蓋：{targets[duration]}%；GitHub 來源：{repositories.join("、") || "未選擇"}。</p>
+        <p>本次至少 {minimumQuestionCounts[duration]} 題，目標覆蓋：{targets[duration]}%；GitHub 來源：{repositories.join("、") || "未選擇"}。</p>
         <p>關鍵門檻：每項已測的必要技術至少達到 2/4；未達標時會限制模擬分級。</p>
         <button type="button" onClick={() => void run(() => startInterview(selectedJobId, resumeVersionId, duration, repositories))}>開始模擬面試</button>
         {message && <p role="status" className="notice">{message}</p>}

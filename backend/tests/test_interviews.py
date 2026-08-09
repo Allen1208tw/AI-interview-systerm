@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
-from app.interviews.service import _question
+from app.interviews.service import _planned_capabilities, _question
 from app.main import create_app
 
 
@@ -28,6 +28,13 @@ def test_manager_question_links_repository_evidence_to_job_scenario() -> None:
     assert "團隊目前要處理" in question
     assert "allen/platform-api" in question
     assert "可被檢視的實作" in question
+
+
+def test_duration_plans_have_the_minimum_number_of_distinct_question_slots() -> None:
+    capabilities = ["Python"]
+    assert len(_planned_capabilities(capabilities, 15)) >= 3
+    assert len(_planned_capabilities(capabilities, 30)) >= 7
+    assert len(_planned_capabilities(capabilities, 45)) >= 10
 
 
 def test_member_can_start_answer_pause_resume_and_finish_an_interview() -> None:
@@ -243,6 +250,7 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
             },
         ).json()
         first_question = interview["current_question"]
+        asked_questions = [first_question]
 
         assert "Platform API Engineer" in interview["current_question"]
         assert "正式環境" in interview["current_question"]
@@ -261,7 +269,7 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
             "Python", "FastAPI", "Docker", "SQL"
         }
 
-        for _ in range(8):
+        while interview["status"] == "active":
             interview = client.post(
                 f"/api/v1/interviews/{interview['id']}/answers",
                 json={
@@ -273,9 +281,14 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
                 },
             ).json()
 
+            if interview["current_question"] is not None:
+                asked_questions.append(interview["current_question"])
+
         assert interview["status"] == "completed"
         assert interview["current_question"] is None
         assert interview["coverage"] >= 70
+        assert len(asked_questions) >= 3
+        assert len(asked_questions) == len(set(asked_questions))
         next_round = client.post(
             "/api/v1/interviews",
             json={
@@ -286,3 +299,18 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
         ).json()
         assert next_round["current_question"] != first_question
         assert "第 2 輪模擬面試" in next_round["current_question"]
+        next_round_questions = [next_round["current_question"]]
+        while next_round["status"] == "active":
+            next_round = client.post(
+                f"/api/v1/interviews/{next_round['id']}/answers",
+                json={
+                    "answer": (
+                        "I implement the required service with FastAPI endpoints, Docker "
+                        "deployment, SQL transactions, automated tests, monitoring, and a "
+                        "rollback plan."
+                    )
+                },
+            ).json()
+            if next_round["current_question"] is not None:
+                next_round_questions.append(next_round["current_question"])
+        assert set(asked_questions).isdisjoint(next_round_questions)

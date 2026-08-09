@@ -15,6 +15,7 @@ from app.matches.service import MatchError
 from .models import InterviewEvidenceCard, InterviewSession
 
 _TARGETS = {15: 70, 30: 80, 45: 90}
+_MINIMUM_QUESTION_COUNTS = {15: 3, 30: 7, 45: 10}
 
 
 @dataclass(frozen=True)
@@ -128,6 +129,7 @@ class InterviewService:
                     blueprint,
                     repositories,
                     practice_round,
+                    0,
                 ),
                 created_at=now,
                 expires_at=now + timedelta(hours=24),
@@ -180,36 +182,21 @@ class InterviewService:
                     created_at=self.now(),
                 )
             )
-            has_prior_evidence = any(card.capability == capability for card in cards)
-            if score <= 1 and not has_prior_evidence:
-                interview.current_question = _basic_question(
-                    capability, interview.source_snapshot, _practice_round(interview)
-                )
-            elif score >= 2 and not has_prior_evidence:
+            interview.current_capability_index += 1
+            if interview.current_capability_index < len(interview.capabilities):
                 interview.current_question = _question(
-                    capability,
-                    True,
+                    interview.capabilities[interview.current_capability_index],
+                    False,
                     str(interview.source_snapshot.get("job_title", "this role")),
                     str(interview.source_snapshot.get("job_summary", "")),
                     _snapshot_capabilities(interview),
                     _snapshot_repositories(interview),
                     _practice_round(interview),
+                    interview.current_capability_index,
                 )
             else:
-                interview.current_capability_index += 1
-                if interview.current_capability_index < len(interview.capabilities):
-                    interview.current_question = _question(
-                        interview.capabilities[interview.current_capability_index],
-                        False,
-                        str(interview.source_snapshot.get("job_title", "this role")),
-                        str(interview.source_snapshot.get("job_summary", "")),
-                        _snapshot_capabilities(interview),
-                        _snapshot_repositories(interview),
-                        _practice_round(interview),
-                    )
-                else:
-                    interview.current_question = None
-                    interview.status = "completed"
+                interview.current_question = None
+                interview.status = "completed"
             interview.updated_at = self.now()
             db.flush()
             return self._serialise(interview, self._cards(db, interview.id))
@@ -410,8 +397,9 @@ def _capabilities(text: str) -> list[str]:
 
 
 def _planned_capabilities(capabilities: list[str], duration_minutes: int) -> list[str]:
-    target_count = max(1, -(-len(capabilities) * _TARGETS[duration_minutes] // 100))
-    return capabilities[:target_count]
+    coverage_count = -(-len(capabilities) * _TARGETS[duration_minutes] // 100)
+    target_count = max(_MINIMUM_QUESTION_COUNTS[duration_minutes], coverage_count)
+    return [capabilities[index % len(capabilities)] for index in range(target_count)]
 
 
 def _snapshot_capabilities(interview: InterviewSession) -> list[str]:
@@ -439,27 +427,25 @@ def _question(
     requirements: list[str],
     repositories: list[dict[str, object]],
     practice_round: int = 0,
+    question_number: int = 0,
 ) -> str:
     work_context = _job_context(job_summary)
     repository_prompt = _repository_prompt(repositories)
+    if practice_round or question_number:
+        scenario = _scenario((practice_round * 10) + question_number)
+        focus = _question_focus((practice_round * 10) + question_number)
+        return (
+            f"你正在接受「{job_title}」技術主管的第 {practice_round + 1} 輪模擬面試，"
+            f"第 {question_number + 1} 題。"
+            f"團隊目前要處理：{work_context}；眼前情境是「{scenario}」。"
+            f"請以 {capability} 提出具體決策，並特別說明 {focus}。"
+            f"{repository_prompt}"
+        )
     if follow_up:
-        if practice_round:
-            return (
-                f"身為「{job_title}」的技術主管，第 {practice_round + 1} 輪演練我會改用"
-                f"「{_scenario(practice_round)}」的情境追問。針對「{work_context}」，"
-                f"請說明你的 {capability} 方案失敗時，如何判讀訊號、縮小問題並驗證修復。"
-            )
         return (
             f"身為「{job_title}」的技術主管，我會追問：針對「{work_context}」這個任務，"
             f"你剛才的 {capability} 方案若在上線後失敗，會先看哪些訊號、如何縮小問題，"
             "以及如何驗證修復沒有造成新的風險？"
-        )
-    if practice_round:
-        return (
-            f"你正在接受「{job_title}」技術主管的第 {practice_round + 1} 輪模擬面試。"
-            f"團隊情境是「{_scenario(practice_round)}」，工作仍需完成：{work_context}。"
-            f"請以 {capability} 說明你會怎麼實作、做出哪些取捨，以及如何證明能安全上線。"
-            f"{repository_prompt}"
         )
     return (
         f"你正在接受「{job_title}」技術主管的面試。團隊目前要處理：{work_context}。"
@@ -469,7 +455,7 @@ def _question(
     )
 
 
-def _scenario(practice_round: int) -> str:
+def _scenario(question_variant: int) -> str:
     scenarios = (
         "尖峰流量下的重要 API 延遲持續升高",
         "上游系統回傳不完整資料，可能影響既有客戶",
@@ -478,7 +464,22 @@ def _scenario(practice_round: int) -> str:
         "監控顯示錯誤率上升，但問題尚未能穩定重現",
         "團隊必須在交期與自動化品質防線之間做取捨",
     )
-    return scenarios[(practice_round - 1) % len(scenarios)]
+    return scenarios[question_variant % len(scenarios)]
+
+
+def _question_focus(question_variant: int) -> str:
+    focuses = (
+        "為什麼採用這個方案，以及有哪些替代方案被排除",
+        "如何驗證結果正確，包含測試資料與可觀測指標",
+        "失敗時如何定位問題、降低影響並安排回滾",
+        "服務規模成長十倍後，瓶頸與調整策略是什麼",
+        "並發請求或重複事件進來時，如何維持一致性",
+        "權限、機密資訊與輸入資料要如何保護",
+        "效能、可靠性、開發速度與成本之間的取捨",
+        "如何安全地部署到正式環境並監看釋出結果",
+        "你會如何把 GitHub 中的既有實作延伸成可維運的團隊標準",
+    )
+    return focuses[question_variant % len(focuses)]
 
 
 def _job_context(summary: str) -> str:
