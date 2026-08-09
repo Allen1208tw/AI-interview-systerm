@@ -18,6 +18,7 @@ from app.github.routes import create_github_router
 from app.health.probes import get_health_service
 from app.health.routes import create_health_router
 from app.health.service import HealthService
+from app.interviews.openai import OpenAIInterviewQuestionGenerator
 from app.interviews.routes import create_interviews_router
 from app.interviews.service import InterviewProcessor
 from app.jobs.openai import OpenAIResumeAnalyzer, unavailable_analyzer
@@ -50,6 +51,14 @@ def _lazy_preflight_extractor(request: dict[str, object]) -> object:
     return extractor(request)
 
 
+def _lazy_interview_question_generator(request: dict[str, object]) -> str:
+    settings = get_settings()
+    api_key = (settings.openai_api_key or "").strip()
+    if not api_key:
+        raise RuntimeError("OpenAI interview questions are not configured")
+    return OpenAIInterviewQuestionGenerator.from_api_key(api_key, settings.openai_model)(request)
+
+
 def create_app(
     health_service: HealthService | None = None,
     *,
@@ -65,6 +74,7 @@ def create_app(
     github_client: GitHubAppClient | None = None,
     preflight_extractor: Extractor | None = None,
     interview_processor: InterviewProcessor | None = None,
+    interview_question_generator: Callable[[dict[str, object]], str] | None = None,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 
@@ -145,7 +155,9 @@ def create_app(
             github_client,
         )
     )
-    app.include_router(create_interviews_router(auth_provider, interview_processor))
+    app.include_router(
+        create_interviews_router(auth_provider, interview_processor, interview_question_generator)
+    )
 
     @app.get("/api/v1/health/live")
     def liveness() -> dict[str, str]:
@@ -154,4 +166,7 @@ def create_app(
     return app
 
 
-app = create_app(job_analyzer=OpenAIResumeAnalyzer.from_env() or unavailable_analyzer)
+app = create_app(
+    job_analyzer=OpenAIResumeAnalyzer.from_env() or unavailable_analyzer,
+    interview_question_generator=_lazy_interview_question_generator,
+)

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.auth.service import AuthService
 from app.matches.service import MatchError
 
-from .service import InterviewProcessor, InterviewService, InterviewStart
+from .service import InterviewProcessor, InterviewService, InterviewStart, QuestionGenerator
 
 
 class StartRequest(BaseModel):
@@ -22,12 +22,14 @@ class AnswerRequest(BaseModel):
 
 
 def create_interviews_router(
-    provider: Callable[[], AuthService], processor: InterviewProcessor | None = None
+    provider: Callable[[], AuthService],
+    processor: InterviewProcessor | None = None,
+    question_generator: QuestionGenerator | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/interviews", tags=["interviews"])
 
     def service() -> InterviewService:
-        return InterviewService(provider(), provider().now, processor)
+        return InterviewService(provider(), provider().now, processor, question_generator)
 
     def translate(error: MatchError) -> HTTPException:
         return HTTPException(error.status_code, detail=error.detail)

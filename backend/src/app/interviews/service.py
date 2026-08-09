@@ -16,6 +16,7 @@ from .models import InterviewEvidenceCard, InterviewSession
 
 _TARGETS = {15: 70, 30: 80, 45: 90}
 _MINIMUM_QUESTION_COUNTS = {15: 3, 30: 7, 45: 10}
+_MAX_QUESTIONS_PER_CAPABILITY = 2
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,9 @@ class InterviewStart:
 
 class InterviewProcessor(Protocol):
     def score(self, capability: str, answer: str) -> int: ...
+
+
+type QuestionGenerator = Callable[[dict[str, object]], str]
 
 
 class RuleBasedInterviewProcessor:
@@ -43,10 +47,12 @@ class InterviewService:
         auth: AuthService,
         now: Callable[[], datetime],
         processor: InterviewProcessor | None = None,
+        question_generator: QuestionGenerator | None = None,
     ) -> None:
         self.auth = auth
         self.now = now
         self.processor = processor or RuleBasedInterviewProcessor()
+        self.question_generator = question_generator
 
     def start(self, token: str | None, draft: InterviewStart) -> dict[str, object]:
         if draft.duration_minutes not in _TARGETS:
@@ -88,6 +94,7 @@ class InterviewService:
             now = self.now()
             blueprint = _capabilities(f"{job.title} {job.summary}")
             capabilities = _planned_capabilities(blueprint, draft.duration_minutes)
+            historical_questions = self._historical_questions(db, user.id, job.id, resume.id)
             practice_round = len(
                 db.scalars(
                     select(InterviewSession.id).where(
@@ -121,7 +128,8 @@ class InterviewService:
                     "practice_round": practice_round,
                 },
                 capabilities=capabilities,
-                current_question=_question(
+                current_question=self._next_question(
+                    historical_questions,
                     capabilities[0],
                     False,
                     job.title,
@@ -182,11 +190,15 @@ class InterviewService:
                     created_at=self.now(),
                 )
             )
-            interview.current_capability_index += 1
-            if interview.current_capability_index < len(interview.capabilities):
-                interview.current_question = _question(
-                    interview.capabilities[interview.current_capability_index],
-                    False,
+            asked_questions = self._historical_questions(
+                db, user.id, interview.selected_job_id, interview.resume_version_id
+            ) | {interview.current_question or ""}
+            has_prior_evidence = any(card.capability == capability for card in cards)
+            if score <= 1 and not has_prior_evidence:
+                interview.current_question = self._next_question(
+                    asked_questions,
+                    capability,
+                    True,
                     str(interview.source_snapshot.get("job_title", "this role")),
                     str(interview.source_snapshot.get("job_summary", "")),
                     _snapshot_capabilities(interview),
@@ -195,8 +207,22 @@ class InterviewService:
                     interview.current_capability_index,
                 )
             else:
-                interview.current_question = None
-                interview.status = "completed"
+                interview.current_capability_index += 1
+                if interview.current_capability_index < len(interview.capabilities):
+                    interview.current_question = self._next_question(
+                        asked_questions,
+                        interview.capabilities[interview.current_capability_index],
+                    False,
+                    str(interview.source_snapshot.get("job_title", "this role")),
+                    str(interview.source_snapshot.get("job_summary", "")),
+                    _snapshot_capabilities(interview),
+                    _snapshot_repositories(interview),
+                    _practice_round(interview),
+                        interview.current_capability_index,
+                    )
+                else:
+                    interview.current_question = None
+                    interview.status = "completed"
             interview.updated_at = self.now()
             db.flush()
             return self._serialise(interview, self._cards(db, interview.id))
@@ -315,6 +341,64 @@ class InterviewService:
             ).all()
         )
 
+    def _historical_questions(
+        self, db: Session, user_id: int, job_id: int, resume_version_id: int
+    ) -> set[str]:
+        sessions = (
+            select(InterviewSession.id, InterviewSession.current_question)
+            .where(
+                InterviewSession.user_id == user_id,
+                InterviewSession.selected_job_id == job_id,
+                InterviewSession.resume_version_id == resume_version_id,
+            )
+        )
+        session_rows = list(db.execute(sessions))
+        questions = {
+            question for _, question in session_rows if isinstance(question, str) and question
+        }
+        session_ids = [session_id for session_id, _ in session_rows]
+        if session_ids:
+            questions.update(
+                db.scalars(
+                    select(InterviewEvidenceCard.question).where(
+                        InterviewEvidenceCard.session_id.in_(session_ids)
+                    )
+                ).all()
+            )
+        return questions
+
+    def _next_question(
+        self,
+        historical_questions: set[str],
+        capability: str,
+        follow_up: bool,
+        job_title: str,
+        job_summary: str,
+        requirements: list[str],
+        repositories: list[dict[str, object]],
+        practice_round: int,
+        question_number: int,
+    ) -> str:
+        fallback = _next_question(
+            historical_questions, capability, follow_up, job_title, job_summary, requirements,
+            repositories, practice_round, question_number,
+        )
+        if self.question_generator is None:
+            return fallback
+        generated = self.question_generator(
+            {
+                "job": {"title": job_title, "content": job_summary},
+                "capability": capability,
+                "follow_up": follow_up,
+                "repositories": repositories,
+                "previous_questions": sorted(historical_questions),
+                "fallback_question": fallback,
+            }
+        )
+        if generated in historical_questions:
+            raise RuntimeError("OpenAI generated a duplicate interview question")
+        return generated
+
     def _serialise(
         self, interview: InterviewSession, cards: list[InterviewEvidenceCard]
     ) -> dict[str, object]:
@@ -384,7 +468,7 @@ class InterviewService:
 
 
 def _capabilities(text: str) -> list[str]:
-    capabilities = ["Python"]
+    capabilities = ["Python", "Testing", "Observability", "Error handling", "Deployment"]
     for word, label in (
         ("fastapi", "FastAPI"),
         ("docker", "Docker"),
@@ -393,13 +477,20 @@ def _capabilities(text: str) -> list[str]:
     ):
         if word in text.lower():
             capabilities.append(label)
-    return capabilities
+    return list(dict.fromkeys(capabilities))
 
 
 def _planned_capabilities(capabilities: list[str], duration_minutes: int) -> list[str]:
+    if len(capabilities) == 1 and capabilities[0] == "Python":
+        capabilities = ["Python", "Error handling", "Testing", "Observability", "Deployment"]
     coverage_count = -(-len(capabilities) * _TARGETS[duration_minutes] // 100)
     target_count = max(_MINIMUM_QUESTION_COUNTS[duration_minutes], coverage_count)
-    return [capabilities[index % len(capabilities)] for index in range(target_count)]
+    available_slots = [
+        capability
+        for repetition in range(_MAX_QUESTIONS_PER_CAPABILITY)
+        for capability in capabilities
+    ]
+    return available_slots[:target_count]
 
 
 def _snapshot_capabilities(interview: InterviewSession) -> list[str]:
@@ -453,6 +544,34 @@ def _question(
         "先做什麼、怎麼降低風險、以及用什麼證據判斷可以上線。"
         f"{repository_prompt}"
     )
+
+
+def _next_question(
+    historical_questions: set[str],
+    capability: str,
+    follow_up: bool,
+    job_title: str,
+    job_summary: str,
+    requirements: list[str],
+    repositories: list[dict[str, object]],
+    practice_round: int,
+    question_number: int,
+) -> str:
+    variation = (practice_round * max(_MINIMUM_QUESTION_COUNTS.values())) + question_number
+    for offset in range(100):
+        question = _question(
+            capability,
+            follow_up,
+            job_title,
+            job_summary,
+            requirements,
+            repositories,
+            practice_round,
+            variation + offset,
+        )
+        if question not in historical_questions:
+            return question
+    raise RuntimeError("could not generate a unique interview question")
 
 
 def _scenario(question_variant: int) -> str:
