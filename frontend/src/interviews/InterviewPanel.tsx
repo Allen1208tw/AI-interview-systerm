@@ -116,6 +116,8 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
     );
   }
 
+  const hasFinished = interview.status === "completed" || interview.status === "expired";
+
   return (
     <section className="analysis-panel" aria-label="進行中的模擬面試">
       <h3>模擬面試</h3>
@@ -148,8 +150,9 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
         <p className="notice">{interview.failure_message ?? "面試處理暫時失敗。"}</p>
         <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "retry"))}>再試一次</button>
       </>}
-      <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "finish"))}>結束並查看結果</button>
-      {interview.status === "completed" && <>
+      {!hasFinished && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "finish"))}>結束並查看結果</button>}
+      {hasFinished && <>
+        {interview.status === "expired" && <p className="notice">時間已到，以下是本次已完成題目的結果。</p>}
         <InterviewResult interview={interview} />
         <button type="button" onClick={() => {
           socket.current?.close();

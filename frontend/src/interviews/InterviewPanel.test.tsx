@@ -83,6 +83,8 @@ describe("InterviewPanel", () => {
       await Promise.resolve();
     });
     expect(getInterview).toHaveBeenCalledWith(7);
+    expect(screen.queryByText(/面試準備度/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "重新進行模擬面試" })).toBeInTheDocument();
     vi.useRealTimers();
   });
 });
