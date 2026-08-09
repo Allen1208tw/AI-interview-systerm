@@ -92,6 +92,7 @@ def test_member_can_start_answer_pause_resume_and_finish_an_interview() -> None:
         session = created.json()
         assert session["coverage_target"] == 70
         assert session["source_snapshot"]["repositories"] == []
+        assert session["source_snapshot"]["coding_task"]["focus"] == "FastAPI"
 
         with client.websocket_connect(f"/api/v1/interviews/{session['id']}/ws") as websocket:
             assert websocket.receive_json()["current_question"] is not None

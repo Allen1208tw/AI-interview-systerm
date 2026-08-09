@@ -11,12 +11,23 @@ def test_caddy_is_the_only_public_entrypoint() -> None:
     compose = load_compose()
     services = compose["services"]
 
-    assert set(services) == {"caddy", "web", "api", "worker", "mysql", "redis"}
+    assert set(services) == {
+        "caddy", "web", "api", "worker", "mysql", "redis",
+        "sandbox-controller", "sandbox-runner",
+    }
     assert services["caddy"]["ports"] == ["443:443"]
     assert services["caddy"]["environment"]["APP_ADDRESS"] == (
         "${APP_ADDRESS:?APP_ADDRESS is required}"
     )
-    for name in ("web", "api", "worker", "mysql", "redis"):
+    for name in (
+        "web",
+        "api",
+        "worker",
+        "mysql",
+        "redis",
+        "sandbox-controller",
+        "sandbox-runner",
+    ):
         assert "ports" not in services[name]
 
 

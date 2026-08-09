@@ -13,6 +13,7 @@ export type Interview = {
     job_title: string;
     repositories: Array<{ repository: string; branch: string; commit: string }>;
     critical_thresholds?: Array<{ capability: string; minimum_score: number }>;
+    coding_task?: { id: string; title: string; focus: string; prompt: string; starter_code: string };
   };
   unevaluated_capabilities: string[];
   critical_threshold_met: boolean;

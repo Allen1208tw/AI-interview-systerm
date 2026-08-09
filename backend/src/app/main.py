@@ -8,6 +8,8 @@ from app.auth.admin_routes import create_admin_router
 from app.auth.mailer import SmtpMailer
 from app.auth.routes import create_auth_router
 from app.auth.service import AuthService, Mailer
+from app.code.routes import create_code_router
+from app.code.service import CodeExecutor, controller_executor
 from app.documents.routes import create_documents_router
 from app.github.client import (
     GitHubAppClient,
@@ -59,6 +61,10 @@ def _lazy_interview_question_generator(request: dict[str, object]) -> str:
     return OpenAIInterviewQuestionGenerator.from_api_key(api_key, settings.openai_model)(request)
 
 
+def _lazy_code_executor(source: str) -> dict[str, object]:
+    return controller_executor(get_settings().sandbox_controller_url)(source)
+
+
 def create_app(
     health_service: HealthService | None = None,
     *,
@@ -75,6 +81,7 @@ def create_app(
     preflight_extractor: Extractor | None = None,
     interview_processor: InterviewProcessor | None = None,
     interview_question_generator: Callable[[dict[str, object]], str] | None = None,
+    code_executor: CodeExecutor | None = None,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 
@@ -157,6 +164,9 @@ def create_app(
     )
     app.include_router(
         create_interviews_router(auth_provider, interview_processor, interview_question_generator)
+    )
+    app.include_router(
+        create_code_router(auth_provider, code_executor or _lazy_code_executor)
     )
 
     @app.get("/api/v1/health/live")

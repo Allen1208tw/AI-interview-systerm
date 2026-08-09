@@ -117,6 +117,7 @@ class InterviewService:
                     "resume_version_id": resume.id,
                     "repositories": repositories,
                     "full_capabilities": blueprint,
+                    "coding_task": _coding_task(job.title, blueprint),
                     "critical_thresholds": [
                         {"capability": capability, "minimum_score": 2}
                         for capability in blueprint
@@ -692,6 +693,29 @@ def _weighted_readiness(cards: dict[str, InterviewEvidenceCard]) -> int:
         return 0
     score = sum(card.score / 4 * weights.get(capability, 10) for capability, card in cards.items())
     return round(score / total_weight * 100)
+
+
+def _coding_task(job_title: str, capabilities: list[str]) -> dict[str, str]:
+    focus = next(
+        (item for item in ("FastAPI", "Docker", "SQL", "Testing") if item in capabilities),
+        "Python",
+    )
+    return {
+        "id": "prepare-records-v1",
+        "title": f"{job_title} 實作題",
+        "focus": focus,
+        "prompt": (
+            f"你正在支援 {job_title} 的團隊。請以 {focus} 的實務情境完成下列函式："
+            "接收一批紀錄，驗證必要欄位、排除無效資料，並回傳可供後續服務使用的結果。"
+            "請說明你如何處理錯誤與邊界資料。"
+        ),
+        "starter_code": (
+            "def prepare_records(records):\n"
+            "    \"\"\"Keep dict records with a non-empty string id and numeric value.\"\"\"\n"
+            "    # Return only valid records and preserve their order.\n"
+            "    return []\n"
+        ),
+    }
 
 
 def _grade(readiness: int, critical_threshold_met: bool) -> str:

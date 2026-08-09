@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { CodingTaskPanel } from "../code/CodingTaskPanel";
 import { answerInterview, getInterview, startInterview, transitionInterview, type Interview } from "./api";
 
 type Props = {
@@ -169,6 +170,7 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
       {hasFinished && <>
         {interview.status === "expired" && <p className="notice">時間已到，以下是本次已完成題目的結果。</p>}
         <InterviewResult interview={interview} />
+        {interview.source_snapshot.coding_task && <CodingTaskPanel task={interview.source_snapshot.coding_task} />}
         <button type="button" onClick={() => {
           socket.current?.close();
           setAnswer("");
