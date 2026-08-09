@@ -431,10 +431,21 @@ def _question(
 
 
 def _job_context(summary: str) -> str:
-    collapsed = " ".join(summary.split())
-    if not collapsed:
-        return "職缺描述未提供具體工作內容"
-    return f"{collapsed[:240]}…" if len(collapsed) > 240 else collapsed
+    text = summary.lower()
+    responsibilities: list[str] = []
+    if "api" in text or "fastapi" in text:
+        responsibilities.append("設計並維運 API 服務")
+    if "production" in text or "deploy" in text or "部署" in summary:
+        responsibilities.append("將服務安全交付到正式環境")
+    if "sql" in text or "database" in text or "資料庫" in summary:
+        responsibilities.append("確保資料讀寫與交易正確")
+    if "docker" in text or "container" in text or "容器" in summary:
+        responsibilities.append("建立可重現的容器化部署")
+    if "test" in text or "測試" in summary:
+        responsibilities.append("以自動化測試守住品質")
+    if responsibilities:
+        return "、".join(responsibilities[:3])
+    return "根據職缺需求交付可維運的 Python 服務"
 
 
 def _repository_prompt(repositories: list[dict[str, object]]) -> str:

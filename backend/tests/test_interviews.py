@@ -244,8 +244,12 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
         ).json()
 
         assert "Platform API Engineer" in interview["current_question"]
-        assert "FastAPI" in interview["current_question"]
-        assert "production APIs" in interview["current_question"]
+        assert "正式環境" in interview["current_question"]
+        assert "API 服務" in interview["current_question"]
+        assert (
+            "Required Python FastAPI Docker SQL automated testing"
+            not in interview["current_question"]
+        )
         assert "技術主管" in interview["current_question"]
         assert "團隊目前要處理" in interview["current_question"]
         assert "如何運用 Python 完成這個職缺會遇到的工作" not in interview["current_question"]
