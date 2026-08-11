@@ -1,8 +1,9 @@
 # AI 履歷分析與模擬面試系統
 
-目前完成 Goal 1～3：Docker Compose 基座、Caddy 私有 CA 的區域網路 HTTPS 入口，以及電子郵件會員、可撤銷工作階段、SMTP 與唯一擁有者權限邊界。
+目前完成 Goal 1～10：Docker Compose 基座、會員與權限、履歷／職缺／GitHub 分析、模擬面試與程式實作題、共用 OpenAI Key 管理，以及報告、擁有者帳號管理與加密備份。Goal 11 正在進行第一版發布驗收。
 
-Goal 2 的操作方式見 `docs/goal-2-security.md`；Goal 3 的首次擁有者、秘密產生、SMTP 與帳號規則見 `docs/goal-3-membership.md`。
+Goal 2 的操作方式見 `docs/goal-2-security.md`；Goal 3 的首次擁有者、秘密產生與帳號規則見 `docs/goal-3-membership.md`。
+第一版發布前請完成 `docs/goal-11-release-checklist.md` 與 `docs/goal-11-acceptance-matrix.md`；已完成的自動驗收結果見 `docs/goal-11-release-record.md`。
 
 ## 必要條件
 
@@ -36,6 +37,19 @@ DATABASE_URL=mysql+pymysql://ai_interview:<應用程式密碼>@mysql:3306/ai_int
 
 `.env` 已被 Git 忽略，不要把密碼貼入提交、Issue 或日誌。
 
+## 更換主機或還原部署
+
+程式碼可以直接從 GitHub 重新取得；`.env`、資料庫備份與 Caddy 的本機憑證不應提交到 Git。建議依下列順序遷移：
+
+1. 在新主機安裝 Docker Desktop（Linux containers），再 `git clone` 專案。
+2. 以 `.env.example` 建立新的 `.env`，填入新主機的 `APP_ADDRESS`、資料庫密碼與其他必要設定。
+3. 若要保留既有使用者帳號，請透過安全管道保留原本的 `AUTH_SECRET_PEPPER`；否則既有密碼無法驗證。資料庫若一併移轉，`MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD` 與 `DATABASE_URL` 也必須和匯出的資料庫一致。
+4. 為新主機產生新的 `SETTINGS_ENCRYPTION_KEY`。舊主機資料庫中的共用 OpenAI Key 會因此無法讀取，這是預期的安全行為；登入擁有者帳號後，從「後台安全設定」重新驗證並儲存 API Key。現有 GitHub 連線若使用舊加密資料，請重新連結。
+5. 若要還原 Goal 10 的業務資料備份，先啟動服務並以擁有者登入「後台／加密備份與安全還原」執行；還原不會帶回帳號密碼、OpenAI Key 或 GitHub 授權。不要以舊資料庫檔案覆蓋正式服務。
+6. 新主機第一次用 HTTPS 前，重新信任該主機 Caddy 產生的本機根憑證。不要複製舊主機的私有憑證檔案。
+
+`OPENAI_API_KEY` 不需要寫入 `.env`。共用 Key 只可由擁有者在網站後台設定，前端與 Git 都不會取得原始 Key。
+
 ## 啟動與檢查
 
 建置並等待五個服務就緒：
@@ -67,9 +81,10 @@ docker compose down
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/verify-goal-1.ps1
 powershell -ExecutionPolicy Bypass -File scripts/verify-goal-3.ps1
+powershell -ExecutionPolicy Bypass -File scripts/verify-goal-11.ps1
 ```
 
-腳本依序執行後端測試、Ruff、mypy、前端測試、ESLint、前端建置與 Compose 設定驗證。成功時最後輸出 `Goal 1 驗證通過`。腳本不會建立或修改 `.env`，也不會啟動長駐服務。
+Goal 11 驗證入口會依序執行後端測試、60 組品質基準結構檢查、Ruff、mypy、前端測試、ESLint、前端建置與 Compose 設定驗證。它不會建立或修改 `.env`，也不會啟動長駐服務；跨裝置的人工驗收請依 `docs/goal-11-acceptance-matrix.md` 執行。
 
 實際服務冒煙驗證：
 

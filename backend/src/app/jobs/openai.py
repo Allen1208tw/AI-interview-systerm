@@ -1,5 +1,4 @@
 import json
-import os
 from collections.abc import Mapping
 from typing import cast
 from urllib.request import Request, urlopen
@@ -14,19 +13,14 @@ class OpenAIResumeAnalyzer:
         self.api_key = api_key
         self.model = model
 
-    @classmethod
-    def from_env(cls) -> "OpenAIResumeAnalyzer | None":
-        key = os.getenv("OPENAI_API_KEY", "").strip() or _read_dotenv("OPENAI_API_KEY")
-        model = os.getenv("OPENAI_MODEL", "").strip() or _read_dotenv("OPENAI_MODEL")
-        return cls(key, model or "gpt-4.1-mini") if key else None
-
     def __call__(self, resume: str, job: str) -> dict[str, object]:
         prompt = f"""請分析以下履歷與職缺的匹配度，只能根據提供的內容回答。
 輸出單一 JSON 物件，不要 Markdown：
 {{"score": 0-100, "matched_terms": ["符合技能"], "missing_terms": ["缺少技能"],
 "resume_skills": ["履歷技能"], "required_skills": ["職缺要求技能"],
 "explanation": "繁體中文詳細說明", "improvement_suggestions": ["具體可執行建議"],
-"education_assessment": "學歷背景與職缺要求的評估", "language_assessment": "外語能力評估"}}
+"education_assessment": "學歷背景與職缺要求的評估", "language_assessment": "外語能力評估",
+"critical_threshold_met": false}}
 同時提供 education_evidence、language_evidence、job_requirement_evidence 三個陣列，
 每項放入從履歷或職缺原文找到的短句；找不到時必須回傳空陣列，不可捏造。
 職缺中的「外語能力」是明確要求：必須在 language_assessment 對照職缺要求的語言與聽、說、讀、寫程度，
@@ -37,6 +31,8 @@ class OpenAIResumeAnalyzer:
 例如 LINUX、Shell Script、Python 都必須保留在 required_skills 或 job_requirement_evidence。
 職缺標題、地點、年資與產業描述不得當作外語能力證據；只能引用 [外語能力] 或履歷原文。
 若職缺明示碩士或博士門檻，教育評估必須比較履歷最高學位，不可只使用「背景良好」等籠統結論。
+critical_threshold_met 只有在履歷可驗證地滿足職缺明示的年資、學歷、證照或必要技術門檻時才為 true；
+任一門檻缺少證據、只有課程練習，或職缺沒有明示門檻時，必須為 false。
 
 履歷：
 {resume[:20000]}
@@ -48,7 +44,7 @@ class OpenAIResumeAnalyzer:
                 "model": self.model,
                 "input": prompt,
                 "store": False,
-                "temperature": 0.1,
+                "temperature": 0,
             }
         ).encode()
         request = Request(
@@ -75,18 +71,7 @@ class OpenAIResumeAnalyzer:
 
 def unavailable_analyzer(resume: str, job: str) -> dict[str, object]:
     del resume, job
-    raise OpenAIAnalysisError("尚未設定 OPENAI_API_KEY，無法進行 AI 匹配分析")
-
-
-def _read_dotenv(name: str) -> str:
-    try:
-        with open(".env", encoding="utf-8") as dotenv:
-            for line in dotenv:
-                if line.startswith(f"{name}="):
-                    return line.split("=", 1)[1].strip().strip('"').strip("'")
-    except OSError:
-        return ""
-    return ""
+    raise OpenAIAnalysisError("尚未在後台設定共用 OpenAI Key，無法進行 AI 匹配分析")
 
 
 def _output_text(payload: Mapping[str, object]) -> str:
@@ -117,6 +102,7 @@ def _normalise(value: object) -> dict[str, object]:
         "improvement_suggestions": [str(item) for item in value.get("improvement_suggestions", [])],
         "education_assessment": str(value.get("education_assessment", "未提供足夠學歷資訊")),
         "language_assessment": str(value.get("language_assessment", "未提供足夠外語資訊")),
+        "critical_threshold_met": bool(value.get("critical_threshold_met", False)),
         "education_evidence": [str(item) for item in value.get("education_evidence", [])],
         "language_evidence": [str(item) for item in value.get("language_evidence", [])],
         "job_requirement_evidence": [

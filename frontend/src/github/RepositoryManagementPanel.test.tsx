@@ -2,7 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { RepositoryManagementPanel, type RepositorySelection } from "./RepositoryManagementPanel";
+import {
+  GitHubInstallationCallback,
+  RepositoryManagementPanel,
+  type RepositorySelection,
+} from "./RepositoryManagementPanel";
 
 const installation = {
   id: 4,
@@ -46,15 +50,10 @@ test("opens GitHub authorisation in a separate window", async () => {
 
 test("completes the GitHub App callback returned to the frontend", async () => {
   window.history.replaceState({}, "", "/?state=test-state-12345678901234567890123456789012&installation_id=44");
-  const fetchMock = vi.fn()
-    .mockResolvedValueOnce(jsonResponse([]))
-    .mockResolvedValueOnce(jsonResponse([]))
-    .mockResolvedValueOnce(jsonResponse(installation, 201))
-    .mockResolvedValueOnce(jsonResponse([installation]))
-    .mockResolvedValueOnce(jsonResponse([repository]));
+  const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(installation, 201));
   vi.stubGlobal("fetch", fetchMock);
 
-  render(<RepositoryManagementPanel />);
+  render(<GitHubInstallationCallback />);
 
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(
@@ -65,7 +64,7 @@ test("completes the GitHub App callback returned to the frontend", async () => {
       }),
     );
   });
-  expect(await screen.findByText("octocat/resume-api")).toBeInTheDocument();
+  expect(await screen.findByRole("status")).toHaveTextContent(/GitHub App connected/);
 });
 
 test("only renders repositories returned by the authorised GitHub App installation", async () => {

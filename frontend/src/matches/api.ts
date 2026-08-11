@@ -59,6 +59,43 @@ export type MatchResult = MatchResultSummary & {
   critical_requirements: Array<{ requirement: string; status: number; job_excerpt: string; analysis_snapshot: Record<string, unknown> }>;
 };
 
+export type UserReport = {
+  id: number;
+  match_result_id: number;
+  interview_session_id: number | null;
+  rule_version: string;
+  created_at: string;
+  snapshot: {
+    sources: {
+      resume: { version: number | null; content_hash: string | null };
+      job: { version: number | null; title: string };
+      github_repositories: Array<{ repository: string; visibility: string; branch: string | null; commit: string }>;
+    };
+    analysis: {
+      scores: { total: string; python_core: string; required_technology: string; practical_experience: string };
+      conclusion: string;
+      summary: string;
+      suggestions: string[];
+      critical_requirements: Array<{ requirement: string; status: number; job_excerpt: string }>;
+      evidence: Array<{ capability: string; status: number; source_kind: string; source_reference: string; summary: string }>;
+    };
+    interview: null | { coverage: number; coverage_target: number | null; answer_depth: number };
+    limitations: string[];
+  };
+};
+
+export type ReportComparison = {
+  current: { id: number; created_at: string; summary: { total_score: string; conclusion: string } };
+  previous: { id: number; created_at: string; summary: { total_score: string; conclusion: string } } | null;
+  source_pair: { resume_version_id: number | null; job_version_id: number | null };
+  changes: {
+    scores: Record<string, { previous: string | null; current: string | null; delta: number | null }>;
+    critical_requirements: Array<{ name: string; previous: number | null; current: number | null }>;
+    evidence: Array<{ name: string; previous: number | null; current: number | null }>;
+    interview: Record<string, { previous: number | null; current: number | null; delta: number | null }>;
+  };
+};
+
 export async function createMatchScope(resumeVersionId: number, jobVersionId: number, repositories: RepositorySelection[]) {
   return request<{ id: number }>("/api/v1/matches/scopes", {
     method: "POST",
@@ -99,3 +136,48 @@ export function retryRepository(jobId: number) { return request<AnalysisJob>(`/a
 export function ignoreRepository(jobId: number) { return request<AnalysisJob>(`/api/v1/matches/analysis-jobs/${jobId}/ignore-repository`, { method: "POST" }); }
 export function listMatchResults() { return request<MatchResultSummary[]>("/api/v1/matches/results"); }
 export function getMatchResult(resultId: number) { return request<MatchResult>(`/api/v1/matches/results/${resultId}`); }
+export function createReport(matchResultId: number, interviewSessionId?: number) {
+  return request<UserReport>("/api/v1/reports", {
+    method: "POST",
+    body: JSON.stringify({
+      match_result_id: matchResultId,
+      ...(interviewSessionId === undefined ? {} : { interview_session_id: interviewSessionId }),
+    }),
+  });
+}
+export function getReport(reportId: number) { return request<UserReport>(`/api/v1/reports/${reportId}`); }
+export function getReportComparison(reportId: number) { return request<ReportComparison>(`/api/v1/reports/${reportId}/comparison`); }
+
+export async function downloadReportPdf(reportId: number): Promise<void> {
+  const response = await fetch(`/api/v1/reports/${reportId}/pdf`, { credentials: "include" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as ErrorBody;
+    const detail = typeof body.detail === "object" ? body.detail?.message : body.detail;
+    throw new Error(detail ?? "無法匯出 PDF 報告");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `履歷分析報告-${reportId}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadReportComparisonPdf(reportId: number): Promise<void> {
+  const response = await fetch(`/api/v1/reports/${reportId}/comparison/pdf`, { credentials: "include" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as ErrorBody;
+    const detail = typeof body.detail === "object" ? body.detail?.message : body.detail;
+    throw new Error(detail ?? "Unable to download the comparison PDF.");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `report-comparison-${reportId}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

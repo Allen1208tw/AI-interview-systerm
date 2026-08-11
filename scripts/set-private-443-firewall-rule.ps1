@@ -11,7 +11,7 @@ New-NetFirewallRule `
     -Protocol TCP `
     -LocalPort 443 `
     -Profile Private `
-    -Description "Allow the AI interview Caddy entrypoint on the private LAN only." `
+    -Description "Allow the AI Interview Caddy entrypoint on the private LAN only." `
     -ErrorAction Stop | Out-Null
 
-Write-Output "已建立 Private profile 的 TCP 443 防火牆規則：$RuleName"
+Write-Output "Created Private-profile TCP 443 firewall rule: $RuleName"

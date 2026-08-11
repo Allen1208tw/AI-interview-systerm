@@ -27,12 +27,13 @@ def _app() -> TestClient:
 
 
 def _register_and_login(client: TestClient, email: str) -> str:
-    assert client.post(
-        "/api/v1/auth/register/request", json={"email": email, "password": "Member-password-123"}
-    ).status_code == 202
-    assert client.post(
-        "/api/v1/auth/register/verify", json={"email": email, "code": "000000"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": email, "password": "Member-password-123"},
+        ).status_code
+        == 201
+    )
     response = client.post(
         "/api/v1/auth/login", json={"email": email, "password": "Member-password-123"}
     )

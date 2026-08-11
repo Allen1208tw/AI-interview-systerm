@@ -400,6 +400,22 @@ button:disabled {
   padding-left: 1.25rem;
 }
 
+.download-button {
+  display: inline-block;
+  padding: 0.65rem 1rem;
+  border-radius: 0.5rem;
+  color: white;
+  background: #175cd3;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.account-erasure {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d9e1ec;
+}
+
 .interview-answer {
   box-sizing: border-box;
   min-height: 16rem;

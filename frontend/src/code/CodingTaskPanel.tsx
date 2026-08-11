@@ -17,7 +17,13 @@ function formatRemainingTime(seconds: number) {
   return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
 }
 
-export function CodingTaskPanel({ task }: { task: CodingTask }) {
+export function CodingTaskPanel({
+  task,
+  onComplete,
+}: {
+  task: CodingTask;
+  onComplete?: (result: CodeExecution) => void;
+}) {
   const [source, setSource] = useState(task.starter_code);
   const [result, setResult] = useState<CodeExecution | null>(null);
   const [message, setMessage] = useState("");
@@ -73,6 +79,11 @@ export function CodingTaskPanel({ task }: { task: CodingTask }) {
       <button type="button" disabled={running || !source.trim() || (remainingSeconds === 0 && !finalExecutionAvailable)} onClick={() => void execute()}>
         {running ? "正在隔離環境執行…" : remainingSeconds === 0 ? "最後一次執行" : "Run code"}
       </button>
+      {onComplete && result && (
+        <button type="button" onClick={() => onComplete(result)}>
+          Complete coding task and view interview result
+        </button>
+      )}
       {message && <p className="notice" role="status">{message}</p>}
       {result && <section className="code-result" aria-label="程式執行結果">
         <p><strong>{result.status}</strong></p>

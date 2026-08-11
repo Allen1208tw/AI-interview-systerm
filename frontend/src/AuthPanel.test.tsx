@@ -14,7 +14,7 @@ const response = (body: object, status = 200) => ({
   json: async () => body,
 });
 
-test("使用者可以從註冊表單進入六位數驗證步驟", async () => {
+test("使用者註冊後可立即登入，不需要驗證碼", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(
@@ -27,7 +27,7 @@ test("使用者可以從註冊表單進入六位數驗證步驟", async () => {
         ],
       }),
     )
-    .mockResolvedValueOnce(response({ message: "驗證碼已寄出" }, 202));
+    .mockResolvedValueOnce(response({ message: "帳號已建立，現在可以登入" }, 201));
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
   const user = userEvent.setup();
@@ -37,14 +37,14 @@ test("使用者可以從註冊表單進入六位數驗證步驟", async () => {
   await user.type(screen.getByLabelText("密碼"), "Member-password-123");
   fireEvent.submit(screen.getByRole("form", { name: "註冊" }));
 
-  expect(await screen.findByLabelText("六位數驗證碼")).toBeInTheDocument();
+  expect(await screen.findByText("帳號已建立，現在可以登入")).toBeInTheDocument();
   expect(fetchMock).toHaveBeenLastCalledWith(
     "/api/v1/auth/register/request",
     expect.objectContaining({ method: "POST", credentials: "include" }),
   );
 });
 
-test("擁有者登入後只看到會員狀態與 SMTP 管理入口", async () => {
+test("擁有者登入後可管理會員與重設會員密碼", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(
@@ -63,7 +63,7 @@ test("擁有者登入後只看到會員狀態與 SMTP 管理入口", async () =>
       ]),
     )
     .mockResolvedValueOnce(
-      response({ configured: false, has_password: false, last_test_succeeded: false }),
+      response({ configured: false, key_fingerprint: null, updated_at: null, last_test_succeeded: null, last_tested_at: null }),
     );
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
@@ -75,7 +75,8 @@ test("擁有者登入後只看到會員狀態與 SMTP 管理入口", async () =>
 
   expect(await screen.findByRole("heading", { name: "系統管理" })).toBeInTheDocument();
   expect(await screen.findByText("member@example.com")).toBeInTheDocument();
-  expect(screen.getByText("SMTP 尚未通過測試")).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText("選擇帳號"), "2");
+  expect(screen.getByRole("button", { name: "重設密碼" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "撤銷所有工作階段" })).toBeInTheDocument();
   expect(screen.queryByText("履歷正文")).not.toBeInTheDocument();
   expect(screen.queryByText("面試回答")).not.toBeInTheDocument();

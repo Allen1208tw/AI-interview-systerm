@@ -5,6 +5,8 @@ import type { RepositorySelection } from "../github/RepositoryManagementPanel";
 import { InterviewPanel } from "../interviews/InterviewPanel";
 import {
   analyseJob,
+  downloadAnalysisReportPdf,
+  getAnalysisReportOptions,
   importJob,
   InformationIssuesError,
   loadJobDetails,
@@ -13,6 +15,7 @@ import {
   type InformationIssue,
   type JobInformationSufficiency,
   type JobAnalysis,
+  type AnalysisReportOptions,
   type JobListing,
   type SourceHealth,
 } from "./api";
@@ -60,6 +63,9 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null);
+  const [reportOptions, setReportOptions] = useState<AnalysisReportOptions | null>(null);
+  const [reportAnalysisId, setReportAnalysisId] = useState<number | null>(null);
+  const [reportInterviewId, setReportInterviewId] = useState<number | null>(null);
   const [informationIssues, setInformationIssues] = useState<InformationIssue[]>([]);
   const [sourceHealth, setSourceHealth] = useState<SourceHealth[]>([]);
   const [selectedSufficiency, setSelectedSufficiency] = useState<JobInformationSufficiency | null>(null);
@@ -254,6 +260,10 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
       setResumeVersionId(versions[0].id);
       const result = await analyseJob(jobId, versions[0].id, repositories);
       setAnalysis(result);
+      const options = await getAnalysisReportOptions(jobId);
+      setReportOptions(options);
+      setReportAnalysisId(result.id ?? null);
+      setReportInterviewId(null);
       setInformationIssues(result.information_issues ?? []);
     } catch (error) {
       if (error instanceof InformationIssuesError) setInformationIssues(error.informationIssues);
@@ -356,7 +366,46 @@ export function JobsPanel({ repositories = [] }: { repositories?: RepositorySele
           selectedJobId={selectedJobId}
           resumeVersionId={resumeVersionId}
           repositories={analysis.repository_evidence.map((item) => item.repository)}
+          onFinished={(finishedInterview) => {
+            void getAnalysisReportOptions(selectedJobId).then((options) => {
+              setReportOptions(options);
+              setReportInterviewId(finishedInterview.id);
+            }).catch((error: unknown) => {
+              setMessage(error instanceof Error ? error.message : "無法更新模擬面試版本");
+            });
+          }}
         />
+      )}
+      {analysis !== null && reportOptions !== null && (
+        <section className="analysis-panel" aria-label="下載分析報告">
+          <h3>下載分析報告</h3>
+          <p>此 PDF 使用「開始分析」儲存的結果，不是個人資料匯出檔。</p>
+          <label>分析報告版本
+            <select value={reportAnalysisId ?? ""} onChange={(event) => {
+              const id = Number(event.target.value); const chosen = reportOptions.analyses.find((item) => item.id === id);
+              setReportAnalysisId(id); setReportInterviewId(null);
+              if (chosen) setResumeVersionId(chosen.resume_version_id);
+            }}>
+              {reportOptions.analyses.map((item) => <option key={item.id} value={item.id}>第 {item.version} 版（{item.score}%）</option>)}
+            </select>
+          </label>
+          <label>履歷版本
+            <select value={reportOptions.analyses.find((item) => item.id === reportAnalysisId)?.resume_version_id ?? ""} disabled>
+              {reportOptions.resumes.map((item) => <option key={item.id} value={item.id}>第 {item.version} 版</option>)}
+            </select>
+          </label>
+          <label>模擬面試版本（可不選）
+            <select value={reportInterviewId ?? ""} onChange={(event) => setReportInterviewId(event.target.value ? Number(event.target.value) : null)}>
+              <option value="">不納入面試</option>
+              {reportOptions.interviews.filter((item) => item.resume_version_id === reportOptions.analyses.find((analysisItem) => analysisItem.id === reportAnalysisId)?.resume_version_id).map((item) => <option key={item.id} value={item.id}>第 {item.version} 版（{item.status}）</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={busy || reportAnalysisId === null} onClick={() => {
+            if (reportAnalysisId === null) return;
+            setBusy(true); setMessage("");
+            void downloadAnalysisReportPdf(reportAnalysisId, reportInterviewId ?? undefined).catch((error: unknown) => setMessage(error instanceof Error ? error.message : "下載失敗")).finally(() => setBusy(false));
+          }}>下載分析報告 PDF</button>
+        </section>
       )}
       {results.length > 0 && (
         <label>

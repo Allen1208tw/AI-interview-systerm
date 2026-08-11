@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { CodingTaskPanel } from "../code/CodingTaskPanel";
-import { answerInterview, getInterview, startInterview, transitionInterview, type Interview } from "./api";
+import {
+  answerInterview,
+  completeCodingTask,
+  getInterview,
+  startInterview,
+  transitionInterview,
+  type Interview,
+} from "./api";
 
 type Props = {
   selectedJobId: number;
   resumeVersionId: number;
   repositories: string[];
+  onFinished?: (interview: Interview) => void;
 };
 
 const targets = { 15: 70, 30: 80, 45: 90 } as const;
@@ -23,24 +31,26 @@ function InterviewTimer({
   interviewId,
   status,
   remainingSeconds,
+  paused,
   onExpired,
 }: {
   interviewId: number;
   status: Interview["status"];
   remainingSeconds: number;
+  paused: boolean;
   onExpired: (interviewId: number) => void;
 }) {
   const [displayRemainingSeconds, setDisplayRemainingSeconds] = useState(remainingSeconds);
 
   useEffect(() => {
-    if (status !== "active") return undefined;
+    if (status !== "active" || paused) return undefined;
 
     const deadline = Date.now() + (remainingSeconds * 1_000);
     const interval = window.setInterval(() => {
       setDisplayRemainingSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1_000)));
     }, 1_000);
     return () => window.clearInterval(interval);
-  }, [remainingSeconds, status]);
+  }, [paused, remainingSeconds, status]);
 
   useEffect(() => {
     if (status === "active" && displayRemainingSeconds === 0) onExpired(interviewId);
@@ -54,7 +64,7 @@ function InterviewTimer({
   );
 }
 
-export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }: Props) {
+export function InterviewPanel({ selectedJobId, resumeVersionId, repositories, onFinished }: Props) {
   const [duration, setDuration] = useState<15 | 30 | 45>(15);
   const [interview, setInterview] = useState<Interview | null>(null);
   const [answer, setAnswer] = useState("");
@@ -62,10 +72,19 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
   const [isPreparingQuestion, setIsPreparingQuestion] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const expirySyncInterviewId = useRef<number | null>(null);
+  const reportedInterviewId = useRef<number | null>(null);
 
   useEffect(() => {
     expirySyncInterviewId.current = null;
+    reportedInterviewId.current = null;
   }, [interview?.id]);
+
+  useEffect(() => {
+    if (!interview || (interview.status !== "completed" && interview.status !== "expired")) return;
+    if (reportedInterviewId.current === interview.id) return;
+    reportedInterviewId.current = interview.id;
+    onFinished?.(interview);
+  }, [interview, onFinished]);
 
   const synchronizeExpiredInterview = useCallback((interviewId: number) => {
     if (expirySyncInterviewId.current === interviewId) return;
@@ -145,9 +164,10 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
         interviewId={interview.id}
         status={interview.status}
         remainingSeconds={interview.remaining_seconds}
+        paused={isPreparingQuestion}
         onExpired={synchronizeExpiredInterview}
       />
-      {interview.current_question && <>
+      {interview.current_question && interview.source_snapshot.coding_stage !== "active" && <>
         <p><strong>問題：</strong>{interview.current_question}</p>
         <textarea
           aria-label="面試回答"
@@ -160,6 +180,12 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
           {isPreparingQuestion ? "正在準備下一題…" : "送出回答"}
         </button>
       </>}
+      {interview.status === "active" && interview.source_snapshot.coding_stage === "active" && interview.source_snapshot.coding_task && (
+        <CodingTaskPanel
+          task={interview.source_snapshot.coding_task}
+          onComplete={(result) => void run(() => completeCodingTask(interview.id, interview.source_snapshot.coding_task!.id, result))}
+        />
+      )}
       {interview.status === "active" && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "pause"))}>暫停面試</button>}
       {interview.status === "paused" && <button type="button" onClick={() => void run(() => transitionInterview(interview.id, "resume"))}>繼續面試</button>}
       {interview.status === "processing_failed" && <>
@@ -170,7 +196,12 @@ export function InterviewPanel({ selectedJobId, resumeVersionId, repositories }:
       {hasFinished && <>
         {interview.status === "expired" && <p className="notice">時間已到，以下是本次已完成題目的結果。</p>}
         <InterviewResult interview={interview} />
-        {interview.source_snapshot.coding_task && <CodingTaskPanel task={interview.source_snapshot.coding_task} />}
+        {interview.source_snapshot.coding_result && <section className="code-result" aria-label="Coding task result">
+          <h4>Coding task result</h4>
+          <p>Status: {interview.source_snapshot.coding_result.status}</p>
+          {interview.source_snapshot.coding_result.test_summary && <p>Tests passed: {interview.source_snapshot.coding_result.test_summary.passed} / {interview.source_snapshot.coding_result.test_summary.total}</p>}
+          <p>This result shows how your submitted solution handled the task checks.</p>
+        </section>}
         <button type="button" onClick={() => {
           socket.current?.close();
           setAnswer("");

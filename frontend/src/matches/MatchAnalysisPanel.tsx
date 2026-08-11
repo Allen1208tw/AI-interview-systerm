@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listVersions, type DocumentVersion } from "../documents/api";
 import type { RepositorySelection } from "../github/RepositoryManagementPanel";
 import {
-  cancelAnalysis, createMatchScope, estimateAnalysis, getAnalysisJob, getMatchResult, ignoreRepository,
+  cancelAnalysis, createMatchScope, createReport, downloadReportPdf, estimateAnalysis, getAnalysisJob, getMatchResult, getReportComparison, ignoreRepository,
   listMatchResults, preflightJob, queueAnalysis, retryRepository,
-  type AnalysisEstimate, type AnalysisJob, type MatchResult, type MatchResultSummary, type Preflight,
+  type AnalysisEstimate, type AnalysisJob, type MatchResult, type MatchResultSummary, type Preflight, type ReportComparison, type UserReport,
 } from "./api";
 
 const stageLabels = {
@@ -35,6 +35,8 @@ export function MatchAnalysisPanel({ selectedJobId, repositories, embedded = fal
   const [job, setJob] = useState<AnalysisJob | null>(null);
   const [results, setResults] = useState<MatchResultSummary[]>([]);
   const [detail, setDetail] = useState<MatchResult | null>(null);
+  const [report, setReport] = useState<UserReport | null>(null);
+  const [comparison, setComparison] = useState<ReportComparison | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const handledAutoStartToken = useRef(0);
@@ -118,6 +120,33 @@ export function MatchAnalysisPanel({ selectedJobId, repositories, embedded = fal
     catch (error) { setMessage(error instanceof Error ? error.message : "無法載入匹配結果。 "); }
   }
 
+  async function makeReport(resultId: number) {
+    setBusy(true); setMessage("");
+    try { setReport(await createReport(resultId)); setComparison(null); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "無法建立報告。 "); }
+    finally { setBusy(false); }
+  }
+
+  async function exportReportPdf() {
+    if (report === null) return;
+    setBusy(true); setMessage("");
+    try { await downloadReportPdf(report.id); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "無法匯出 PDF 報告"); }
+    finally { setBusy(false); }
+  }
+
+  async function compareReport() {
+    if (report === null) return;
+    setBusy(true); setMessage("");
+    try {
+      const nextComparison = await getReportComparison(report.id);
+      setComparison(nextComparison);
+      if (nextComparison.previous === null) setMessage("此履歷與職缺組合尚無前一版報告。");
+    }
+    catch (error) { setMessage(error instanceof Error ? error.message : "無法比較報告。"); }
+    finally { setBusy(false); }
+  }
+
   return (
     <section className={embedded ? "match-analysis embedded-match-analysis" : "panel match-analysis"} aria-labelledby="match-analysis-title">
       <h2 id="match-analysis-title">{embedded ? "開始分析" : "正式履歷匹配分析"}</h2>
@@ -136,7 +165,9 @@ export function MatchAnalysisPanel({ selectedJobId, repositories, embedded = fal
       {preflight?.support_status === "supported" && estimate && !job && <section className="match-confirmation"><h3>確認正式分析</h3><p>職缺預檢通過。預估時間：約 {minutes(estimate.min_seconds)}–{minutes(estimate.max_seconds)} 分鐘。</p><p className="field-hint">按下開始後會建立可追溯快照；分析完成前可取消。</p><button type="button" disabled={busy} onClick={() => void start()}>開始分析</button></section>}
       {job && <section className="match-progress" aria-live="polite"><h3>分析進度</h3><ol>{Object.entries(stageLabels).filter(([stage]) => stage !== "cancelled").map(([stage, label]) => <li key={stage} className={job.stage === stage ? "active-stage" : ""}>{label}{job.stage === stage && "（進行中）"}</li>)}</ol><p>目前狀態：{job.status === "paused" ? "已暫停" : stageLabels[job.stage]}</p>{job.status === "paused" && <div className="repository-failure"><p>無法讀取 {job.failed_repository}：{job.failure_message ?? "暫時無法讀取"}</p><button type="button" disabled={busy} onClick={() => void updateJob(retryRepository)}>再試一次</button><button type="button" disabled={busy} onClick={() => void updateJob(ignoreRepository)}>忽略此 repository 並繼續</button><button type="button" className="danger-button" disabled={busy} onClick={() => void updateJob(cancelAnalysis)}>取消分析</button></div>}{["queued", "running"].includes(job.status) && <button type="button" className="danger-button" disabled={busy} onClick={() => void updateJob(cancelAnalysis)}>取消分析</button>}{job.partial_analysis && <p className="notice">部分 repository 已排除，仍會顯示正式總分：{job.excluded_repositories.join("、")}</p>}{job.status === "cancelled" && <p className="notice">分析已取消，未產生結果。</p>}</section>}
 
-      {results.length > 0 && <section className="match-results"><h3>匹配結果</h3>{results.map((result, index) => <article className="match-result-summary" key={result.id}><p className="eyebrow">{index === 0 ? "最新結果" : "前一版本"} · 第 {result.version} 版</p><h4>{result.total_score} 分 · {result.conclusion}</h4>{result.partial_analysis && <p className="notice">部分分析，已排除：{result.excluded_repositories.join("、")}</p>}{result.github_disconnected && <p className="notice">GitHub 已解除連結；此結果保留既有證據摘要。</p>}<dl className="score-breakdown"><div><dt>Python 核心</dt><dd>{result.python_core_score} / 30</dd></div><div><dt>必要技術</dt><dd>{result.required_technology_score} / 45</dd></div><div><dt>實務經驗與成果</dt><dd>{result.practical_experience_score} / 25</dd></div></dl><p>{result.summary}</p><button type="button" className="text-button" onClick={() => void showDetail(result.id)}>展開能力與來源證據</button></article>)}</section>}
+      {results.length > 0 && <section className="match-results"><h3>匹配結果</h3>{results.map((result, index) => <article className="match-result-summary" key={result.id}><p className="eyebrow">{index === 0 ? "最新結果" : "前一版本"} · 第 {result.version} 版</p><h4>{result.total_score} 分 · {result.conclusion}</h4>{result.partial_analysis && <p className="notice">部分分析，已排除：{result.excluded_repositories.join("、")}</p>}{result.github_disconnected && <p className="notice">GitHub 已解除連結；此結果保留既有證據摘要。</p>}<dl className="score-breakdown"><div><dt>Python 核心</dt><dd>{result.python_core_score} / 30</dd></div><div><dt>必要技術</dt><dd>{result.required_technology_score} / 45</dd></div><div><dt>實務經驗與成果</dt><dd>{result.practical_experience_score} / 25</dd></div></dl><p>{result.summary}</p><button type="button" className="text-button" onClick={() => void showDetail(result.id)}>展開能力與來源證據</button><button type="button" className="text-button" disabled={busy} onClick={() => void makeReport(result.id)}>建立固定報告</button></article>)}</section>}
+      {report && <section className="match-result-detail" aria-live="polite"><h3>分析報告</h3><button type="button" disabled={busy} onClick={() => void exportReportPdf()}>下載繁體中文 PDF</button><p>規則版本：{report.rule_version}；建立時間：{new Date(report.created_at).toLocaleString("zh-TW")}</p><h4>固定來源</h4><p>履歷第 {report.snapshot.sources.resume.version ?? "未保留"} 版；職缺「{report.snapshot.sources.job.title}」第 {report.snapshot.sources.job.version ?? "未保留"} 版。</p><p>GitHub repository：{report.snapshot.sources.github_repositories.length ? report.snapshot.sources.github_repositories.map((item) => item.repository).join("、") : "未納入"}</p><h4>分析結果</h4><p>{report.snapshot.analysis.scores.total} 分 · {report.snapshot.analysis.conclusion}；{report.snapshot.analysis.summary}</p><h4>關鍵門檻</h4><ul>{report.snapshot.analysis.critical_requirements.map((item) => <li key={item.requirement}>{item.requirement}：{statusLabel(item.status)}</li>)}</ul><h4>改善方向</h4><ul>{report.snapshot.analysis.suggestions.map((item) => <li key={item}>{item}</li>)}</ul>{report.snapshot.interview && <><h4>模擬面試</h4><p>題目涵蓋率 {report.snapshot.interview.coverage}%；回答深度 {report.snapshot.interview.answer_depth} 分。</p></>}<h4>報告限制</h4><ul>{report.snapshot.limitations.map((item) => <li key={item}>{item}</li>)}</ul></section>}
+      {report && <section className="match-result-detail"><button type="button" className="text-button" disabled={busy} onClick={() => void compareReport()}>與前一版比較</button>{comparison?.previous && <><h3>最新與前一版比較</h3><p>最新報告 {comparison.current.summary.total_score} 分；前一版 {comparison.previous.summary.total_score} 分。</p><h4>分數變化</h4><ul>{Object.entries(comparison.changes.scores).map(([name, change]) => <li key={name}>{name}：{change.previous ?? "未保留"} → {change.current ?? "未保留"}{change.delta === null ? "" : `（${change.delta >= 0 ? "+" : ""}${change.delta}）`}</li>)}</ul><h4>關鍵門檻變化</h4>{comparison.changes.critical_requirements.length ? <ul>{comparison.changes.critical_requirements.map((item) => <li key={item.name}>{item.name}：{item.previous === null ? "前一版未列出" : statusLabel(item.previous)} → {item.current === null ? "最新版未列出" : statusLabel(item.current)}</li>)}</ul> : <p>關鍵門檻沒有變化。</p>}<h4>證據變化</h4>{comparison.changes.evidence.length ? <ul>{comparison.changes.evidence.map((item) => <li key={item.name}>{item.name}：{item.previous === null ? "前一版未列出" : statusLabel(item.previous)} → {item.current === null ? "最新版未列出" : statusLabel(item.current)}</li>)}</ul> : <p>來源證據沒有變化。</p>}<h4>模擬面試變化</h4><ul>{Object.entries(comparison.changes.interview).map(([name, change]) => <li key={name}>{name}：{change.previous ?? "未保留"} → {change.current ?? "未保留"}{change.delta === null ? "" : `（${change.delta >= 0 ? "+" : ""}${change.delta}）`}</li>)}</ul></>}</section>}
       {detail && <section className="match-result-detail"><h3>能力與來源證據</h3><button type="button" className="text-button" onClick={() => setDetail(null)}>收合明細</button><h4>關鍵門檻</h4><ul>{detail.critical_requirements.map((item) => <li key={item.requirement}><strong>{item.requirement}</strong>：{statusLabel(item.status)}{item.job_excerpt && `；職缺依據：${item.job_excerpt}`}</li>)}</ul><h4>改善建議</h4><ul>{detail.suggestions.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul><h4>能力證據</h4><ul>{detail.evidence.map((item, index) => <li key={`${item.capability}-${index}`}><strong>{item.capability}</strong>：{statusLabel(item.status)}<br />{item.source_kind} · {item.source_reference}<br />{item.summary}</li>)}</ul></section>}
     </section>
   );

@@ -14,6 +14,8 @@ export type Interview = {
     repositories: Array<{ repository: string; branch: string; commit: string }>;
     critical_thresholds?: Array<{ capability: string; minimum_score: number }>;
     coding_task?: { id: string; title: string; focus: string; prompt: string; starter_code: string };
+    coding_stage?: "active" | "completed";
+    coding_result?: { status: string; test_summary?: { passed: number; total: number } | null; completed_at: string };
   };
   unevaluated_capabilities: string[];
   critical_threshold_met: boolean;
@@ -44,3 +46,14 @@ export function startInterview(
 export function getInterview(id: number) { return request(`/api/v1/interviews/${id}`, "GET"); }
 export function answerInterview(id: number, answer: string) { return request(`/api/v1/interviews/${id}/answers`, "POST", { answer }); }
 export function transitionInterview(id: number, action: "pause" | "resume" | "finish" | "retry") { return request(`/api/v1/interviews/${id}/${action}`, "POST"); }
+export function completeCodingTask(
+  id: number,
+  taskId: string,
+  result: { status: string; test_summary?: { passed: number; total: number } },
+) {
+  return request(`/api/v1/interviews/${id}/coding-result`, "POST", {
+    task_id: taskId,
+    status: result.status,
+    ...(result.test_summary ? { test_summary: result.test_summary } : {}),
+  });
+}

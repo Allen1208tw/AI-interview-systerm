@@ -7,7 +7,10 @@ import { fetchSystemHealth } from "./health/api";
 import type { SystemHealth } from "./health/types";
 import { DocumentsPanel } from "./documents/DocumentsPanel";
 import { JobsPanel } from "./jobs/JobsPanel";
-import { RepositoryManagementPanel } from "./github/RepositoryManagementPanel";
+import {
+  GitHubInstallationCallback,
+  RepositoryManagementPanel,
+} from "./github/RepositoryManagementPanel";
 import type { RepositorySelection } from "./github/RepositoryManagementPanel";
 import "./styles.css";
 
@@ -41,6 +44,7 @@ export default function App() {
 
   return (
     <main className="app-shell">
+      <GitHubInstallationCallback />
       <h1>AI 履歷分析與模擬面試系統</h1>
       {failed && <p className="summary error">無法連線到伺服器</p>}
       {!failed && !health && <p className="summary">正在檢查系統狀態</p>}
@@ -64,7 +68,7 @@ export default function App() {
         </div>
       )}
       {account?.role === "owner" && (
-        <AdminPanel onSessionRevoked={() => setAccount(null)} />
+        <AdminPanel ownerEmail={account.email} onSessionRevoked={() => setAccount(null)} />
       )}
       {account?.role === "member" && (
         <>

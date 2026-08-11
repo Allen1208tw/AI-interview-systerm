@@ -70,6 +70,46 @@ class SmtpConfiguration(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime())
 
 
+class SharedOpenAIKeyConfiguration(Base):
+    __tablename__ = "shared_openai_key_configuration"
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    ciphertext: Mapped[str] = mapped_column(Text())
+    key_fingerprint: Mapped[str] = mapped_column(String(80))
+    last_test_succeeded: Mapped[bool] = mapped_column(Boolean(), default=False)
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime())
+
+
+class SharedOpenAIKeyAuditEvent(Base):
+    """Records configuration actions without recording any credential material."""
+
+    __tablename__ = "shared_openai_key_audit_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    action: Mapped[str] = mapped_column(String(32), index=True)
+    outcome: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), index=True)
+
+
+class EncryptedBusinessBackup(Base):
+    """Metadata for an encrypted business-data-only backup artifact.
+
+    The encrypted file deliberately lives outside the database.  Neither this
+    model nor the artifact contains users, sessions, credentials or GitHub
+    authorisation state.
+    """
+
+    __tablename__ = "encrypted_business_backups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    filename: Mapped[str] = mapped_column(String(255), unique=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), index=True)
+
+
 class RateLimitEvent(Base):
     __tablename__ = "rate_limit_events"
 

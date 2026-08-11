@@ -12,21 +12,15 @@ class RegistrationRequest(BaseModel):
 
 
 class VerificationRequest(BaseModel):
+    """Legacy no-op input retained for clients upgrading from code registration."""
+
     email: EmailStr
     code: str = Field(pattern=r"^\d{6}$")
-
-
-class EmailRequest(BaseModel):
-    email: EmailStr
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
-
-
-class PasswordResetRequest(VerificationRequest):
-    new_password: str
 
 
 class PasswordChangeRequest(BaseModel):
@@ -50,7 +44,7 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
             return forwarded.strip()
         return request.client.host if request.client is not None else "unknown"
 
-    @router.post("/register/request", status_code=202)
+    @router.post("/register/request", status_code=201)
     def request_registration(payload: RegistrationRequest, request: Request) -> dict[str, str]:
         try:
             provider().request_registration(
@@ -58,7 +52,7 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
             )
         except AuthError as error:
             raise translate_error(error) from error
-        return {"message": "驗證碼已寄出"}
+        return {"message": "帳號已建立，現在可以登入"}
 
     @router.post("/register/verify")
     def verify_registration(payload: VerificationRequest) -> dict[str, str]:
@@ -66,15 +60,7 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
             provider().verify_registration(str(payload.email), payload.code)
         except AuthError as error:
             raise translate_error(error) from error
-        return {"message": "電子郵件驗證完成"}
-
-    @router.post("/register/resend", status_code=202)
-    def resend_registration(payload: EmailRequest, request: Request) -> dict[str, str]:
-        try:
-            provider().resend_registration(str(payload.email), source_ip(request))
-        except AuthError as error:
-            raise translate_error(error) from error
-        return {"message": "驗證碼已重新寄出"}
+        return {"message": "帳號已建立，現在可以登入"}
 
     @router.post("/login")
     def login(payload: LoginRequest, request: Request, response: Response) -> dict[str, str]:
@@ -104,24 +90,6 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
     def logout(response: Response, session: str | None = Cookie(default=None)) -> None:
         provider().logout(session)
         response.delete_cookie("session", path="/")
-
-    @router.post("/password/forgot", status_code=202)
-    def forgot_password(payload: EmailRequest, request: Request) -> dict[str, str]:
-        try:
-            provider().request_password_reset(str(payload.email), source_ip(request))
-        except AuthError as error:
-            raise translate_error(error) from error
-        return {"message": "若帳號存在，驗證碼將寄到該信箱"}
-
-    @router.post("/password/reset")
-    def reset_password(payload: PasswordResetRequest) -> dict[str, str]:
-        try:
-            provider().reset_password(
-                str(payload.email), payload.code, payload.new_password
-            )
-        except AuthError as error:
-            raise translate_error(error) from error
-        return {"message": "密碼已重設，請重新登入"}
 
     @router.post("/password/change")
     def change_password(

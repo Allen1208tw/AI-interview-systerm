@@ -4,7 +4,7 @@ Goal 5 使用 GitHub App，不使用 OAuth App。這不是讓使用者安裝桌�
 
 ## GitHub 設定
 
-建立 GitHub App 時，將 callback URL 指向前端的 GitHub 連結完成頁。該頁要把 GitHub 回傳的 `state` 和 `installation_id` 交給後端 `POST /api/v1/github/installations/callback`。使用者必須仍保有本站登入 session。
+建立 GitHub App 時，將 callback URL 設為目前發布位址的首頁，例如 `https://192.168.1.101/`。該頁要把 GitHub 回傳的 `state` 和 `installation_id` 交給後端 `POST /api/v1/github/installations/callback`。使用者必須仍保有本站登入 session。發布位址變更時，必須同步更新這個 URL。
 
 App 權限只設定為：
 

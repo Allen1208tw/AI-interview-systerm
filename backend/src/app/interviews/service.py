@@ -91,7 +91,6 @@ class InterviewService:
                 str(item["repository"]) for item in repositories
             }:
                 raise MatchError(422, "面試 GitHub 來源必須與已完成分析的來源一致。")
-            now = self.now()
             blueprint = _capabilities(f"{job.title} {job.summary}")
             capabilities = _planned_capabilities(blueprint, draft.duration_minutes)
             historical_questions = self._historical_questions(db, user.id, job.id, resume.id)
@@ -104,6 +103,18 @@ class InterviewService:
                     )
                 ).all()
             )
+            initial_question = self._next_question(
+                historical_questions,
+                capabilities[0],
+                False,
+                job.title,
+                job.summary,
+                blueprint,
+                repositories,
+                practice_round,
+                0,
+            )
+            now = self.now()
             interview = InterviewSession(
                 user_id=user.id,
                 selected_job_id=job.id,
@@ -119,8 +130,7 @@ class InterviewService:
                     "full_capabilities": blueprint,
                     "coding_task": _coding_task(job.title, blueprint),
                     "critical_thresholds": [
-                        {"capability": capability, "minimum_score": 2}
-                        for capability in blueprint
+                        {"capability": capability, "minimum_score": 2} for capability in blueprint
                     ],
                     "active_since": now.isoformat(),
                     "resume_match_score": analysis.score,
@@ -129,17 +139,7 @@ class InterviewService:
                     "practice_round": practice_round,
                 },
                 capabilities=capabilities,
-                current_question=self._next_question(
-                    historical_questions,
-                    capabilities[0],
-                    False,
-                    job.title,
-                    job.summary,
-                    blueprint,
-                    repositories,
-                    practice_round,
-                    0,
-                ),
+                current_question=initial_question,
                 created_at=now,
                 expires_at=now + timedelta(hours=24),
                 updated_at=now,
@@ -169,7 +169,11 @@ class InterviewService:
             cards = self._cards(db, interview.id)
             capability = interview.capabilities[interview.current_capability_index]
             try:
-                score = self.processor.score(capability, answer)
+                score = (
+                    0
+                    if _is_question_copy(interview.current_question, answer)
+                    else self.processor.score(capability, answer)
+                )
             except RuntimeError as error:
                 snapshot = dict(interview.source_snapshot)
                 snapshot["pending_answer"] = answer
@@ -196,29 +200,39 @@ class InterviewService:
             try:
                 if score <= 1 and not has_prior_evidence:
                     interview.current_question = self._next_question(
-                    asked_questions,
-                    capability,
-                    True,
-                    str(interview.source_snapshot.get("job_title", "this role")),
-                    str(interview.source_snapshot.get("job_summary", "")),
-                    _snapshot_capabilities(interview),
-                    _snapshot_repositories(interview),
-                    _practice_round(interview),
-                    interview.current_capability_index,
+                        asked_questions,
+                        capability,
+                        True,
+                        str(interview.source_snapshot.get("job_title", "this role")),
+                        str(interview.source_snapshot.get("job_summary", "")),
+                        _snapshot_capabilities(interview),
+                        _snapshot_repositories(interview),
+                        _practice_round(interview),
+                        interview.current_capability_index,
                     )
                 else:
                     interview.current_capability_index += 1
-                    if interview.current_capability_index < len(interview.capabilities):
+                    if (
+                        interview.duration_minutes == 15
+                        and interview.current_capability_index == 1
+                        and not isinstance(interview.source_snapshot.get("coding_result"), dict)
+                    ):
+                        snapshot = dict(interview.source_snapshot)
+                        snapshot["coding_stage"] = "active"
+                        snapshot["active_since"] = self.now().isoformat()
+                        interview.source_snapshot = snapshot
+                        interview.current_question = None
+                    elif interview.current_capability_index < len(interview.capabilities):
                         interview.current_question = self._next_question(
-                        asked_questions,
-                        interview.capabilities[interview.current_capability_index],
-                    False,
-                    str(interview.source_snapshot.get("job_title", "this role")),
-                    str(interview.source_snapshot.get("job_summary", "")),
-                    _snapshot_capabilities(interview),
-                    _snapshot_repositories(interview),
-                    _practice_round(interview),
-                        interview.current_capability_index,
+                            asked_questions,
+                            interview.capabilities[interview.current_capability_index],
+                            False,
+                            str(interview.source_snapshot.get("job_title", "this role")),
+                            str(interview.source_snapshot.get("job_summary", "")),
+                            _snapshot_capabilities(interview),
+                            _snapshot_repositories(interview),
+                            _practice_round(interview),
+                            interview.current_capability_index,
                         )
                     else:
                         interview.current_question = None
@@ -231,6 +245,10 @@ class InterviewService:
                 interview.status = "processing_failed"
                 interview.updated_at = self.now()
                 return self._serialise(interview, cards)
+            if interview.status == "active":
+                snapshot = dict(interview.source_snapshot)
+                snapshot["active_since"] = self.now().isoformat()
+                interview.source_snapshot = snapshot
             db.add(evidence_card)
             interview.updated_at = self.now()
             db.flush()
@@ -263,11 +281,69 @@ class InterviewService:
             interview = self._owned(db, user.id, interview_id)
             if self._consume_remaining_time(interview):
                 return self._serialise(interview, self._cards(db, interview.id))
+            if interview.source_snapshot.get("coding_stage") == "active":
+                raise MatchError(
+                    409, "Complete the coding task before viewing the interview result."
+                )
             cards = self._cards(db, interview.id)
             interview.status = "completed"
             interview.current_question = None
             interview.updated_at = self.now()
             return self._serialise(interview, cards)
+
+    def complete_coding_task(
+        self, token: str | None, interview_id: int, task_id: str, result: dict[str, object]
+    ) -> dict[str, object]:
+        """Store the selected task's safe test summary and end its dedicated stage."""
+        user = self._user(token)
+        with self.auth.sessions.begin() as db:
+            interview = self._owned(db, user.id, interview_id)
+            if self._consume_remaining_time(interview):
+                return self._serialise(interview, self._cards(db, interview.id))
+            task = interview.source_snapshot.get("coding_task")
+            if (
+                interview.status != "active"
+                or interview.source_snapshot.get("coding_stage") != "active"
+                or not isinstance(task, dict)
+                or task.get("id") != task_id
+            ):
+                raise MatchError(409, "The coding task is not available for completion.")
+            summary = result.get("test_summary")
+            safe_summary = (
+                {"passed": summary.get("passed"), "total": summary.get("total")}
+                if isinstance(summary, dict)
+                and isinstance(summary.get("passed"), int)
+                and isinstance(summary.get("total"), int)
+                else None
+            )
+            next_question = self._next_question(
+                self._historical_questions(
+                    db, user.id, interview.selected_job_id, interview.resume_version_id
+                ),
+                interview.capabilities[interview.current_capability_index],
+                False,
+                str(interview.source_snapshot.get("job_title", "this role")),
+                str(interview.source_snapshot.get("job_summary", "")),
+                _snapshot_capabilities(interview),
+                _snapshot_repositories(interview),
+                _practice_round(interview),
+                interview.current_capability_index,
+            )
+            snapshot = dict(interview.source_snapshot)
+            snapshot["coding_stage"] = "completed"
+            snapshot["coding_result"] = {
+                "status": result.get("status")
+                if isinstance(result.get("status"), str)
+                else "unknown",
+                "test_summary": safe_summary,
+                "completed_at": self.now().isoformat(),
+            }
+            snapshot["active_since"] = self.now().isoformat()
+            interview.source_snapshot = snapshot
+            interview.status = "active"
+            interview.current_question = next_question
+            interview.updated_at = self.now()
+            return self._serialise(interview, self._cards(db, interview.id))
 
     def _transition(self, token: str | None, interview_id: int, target: str) -> dict[str, object]:
         user = self._user(token)
@@ -353,13 +429,10 @@ class InterviewService:
     def _historical_questions(
         self, db: Session, user_id: int, job_id: int, resume_version_id: int
     ) -> set[str]:
-        sessions = (
-            select(InterviewSession.id, InterviewSession.current_question)
-            .where(
-                InterviewSession.user_id == user_id,
-                InterviewSession.selected_job_id == job_id,
-                InterviewSession.resume_version_id == resume_version_id,
-            )
+        sessions = select(InterviewSession.id, InterviewSession.current_question).where(
+            InterviewSession.user_id == user_id,
+            InterviewSession.selected_job_id == job_id,
+            InterviewSession.resume_version_id == resume_version_id,
         )
         session_rows = list(db.execute(sessions))
         questions = {
@@ -389,8 +462,15 @@ class InterviewService:
         question_number: int,
     ) -> str:
         fallback = _next_question(
-            historical_questions, capability, follow_up, job_title, job_summary, requirements,
-            repositories, practice_round, question_number,
+            historical_questions,
+            capability,
+            follow_up,
+            job_title,
+            job_summary,
+            requirements,
+            repositories,
+            practice_round,
+            question_number,
         )
         if self.question_generator is None:
             return fallback
@@ -433,14 +513,11 @@ class InterviewService:
             if isinstance(thresholds, list)
             else []
         )
-        critical_threshold_met = (
-            bool(evaluated_thresholds)
-            and all(
-                isinstance(item.get("minimum_score"), int)
-                and item["capability"] in latest
-                and latest[item["capability"]].score >= item["minimum_score"]
-                for item in evaluated_thresholds
-            )
+        critical_threshold_met = bool(evaluated_thresholds) and all(
+            isinstance(item.get("minimum_score"), int)
+            and item["capability"] in latest
+            and latest[item["capability"]].score >= item["minimum_score"]
+            for item in evaluated_thresholds
         )
         resume_match = interview.source_snapshot.get("resume_match_score", 0)
         resume_score = resume_match if isinstance(resume_match, int | float) else 0
@@ -669,6 +746,17 @@ def _score(capability: str, answer: str) -> int:
     )
 
 
+def _is_question_copy(question: str | None, answer: str) -> bool:
+    """Reject a pasted prompt before applying keyword-based scoring."""
+    if not question:
+        return False
+    question_text = "".join(character for character in question.casefold() if character.isalnum())
+    answer_text = "".join(character for character in answer.casefold() if character.isalnum())
+    return len(question_text) >= 24 and question_text in answer_text and (
+        len(question_text) / max(len(answer_text), 1) >= 0.75
+    )
+
+
 def _basic_question(capability: str, snapshot: dict[str, object], practice_round: int = 0) -> str:
     job_title = str(snapshot.get("job_title", "this role"))
     if practice_round:
@@ -711,7 +799,7 @@ def _coding_task(job_title: str, capabilities: list[str]) -> dict[str, str]:
         ),
         "starter_code": (
             "def prepare_records(records):\n"
-            "    \"\"\"Keep dict records with a non-empty string id and numeric value.\"\"\"\n"
+            '    """Keep dict records with a non-empty string id and numeric value."""\n'
             "    # Return only valid records and preserve their order.\n"
             "    return []\n"
         ),

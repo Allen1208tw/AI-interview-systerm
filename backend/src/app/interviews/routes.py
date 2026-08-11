@@ -21,6 +21,12 @@ class AnswerRequest(BaseModel):
     answer: str = Field(min_length=1, max_length=20_000)
 
 
+class CodingResultRequest(BaseModel):
+    task_id: str = Field(min_length=1, max_length=128)
+    status: str = Field(min_length=1, max_length=64)
+    test_summary: dict[str, int] | None = None
+
+
 def create_interviews_router(
     provider: Callable[[], AuthService],
     processor: InterviewProcessor | None = None,
@@ -56,6 +62,19 @@ def create_interviews_router(
     ) -> dict[str, object]:
         try:
             return service().answer(session, interview_id, payload.answer)
+        except MatchError as error:
+            raise translate(error) from error
+
+    @router.post("/{interview_id}/coding-result")
+    def complete_coding_result(
+        interview_id: int,
+        payload: CodingResultRequest,
+        session: str | None = Cookie(default=None),
+    ) -> dict[str, object]:
+        try:
+            return service().complete_coding_task(
+                session, interview_id, payload.task_id, payload.model_dump()
+            )
         except MatchError as error:
             raise translate(error) from error
 

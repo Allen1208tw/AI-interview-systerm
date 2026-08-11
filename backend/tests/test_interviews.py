@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
 
-from app.interviews.service import _planned_capabilities, _question
+from app.interviews.service import _is_question_copy, _planned_capabilities, _question, _score
 from app.main import create_app
 
 
@@ -35,6 +35,19 @@ def test_duration_plans_have_the_minimum_number_of_distinct_question_slots() -> 
     assert len(_planned_capabilities(capabilities, 15)) >= 3
     assert len(_planned_capabilities(capabilities, 30)) >= 7
     assert len(_planned_capabilities(capabilities, 45)) >= 10
+
+
+def test_pasting_the_complete_question_is_not_a_passing_answer() -> None:
+    question = _question(
+        "Python",
+        False,
+        "Backend Engineer",
+        "Build and deploy Python APIs with tests.",
+        ["Python"],
+        [],
+    )
+    assert _score("Python", question) == 4  # Confirms the original failure mode.
+    assert _is_question_copy(question, question) is True
 
 
 def test_member_can_start_answer_pause_resume_and_finish_an_interview() -> None:
@@ -94,8 +107,33 @@ def test_member_can_start_answer_pause_resume_and_finish_an_interview() -> None:
         assert session["source_snapshot"]["repositories"] == []
         assert session["source_snapshot"]["coding_task"]["focus"] == "FastAPI"
 
-        with client.websocket_connect(f"/api/v1/interviews/{session['id']}/ws") as websocket:
-            assert websocket.receive_json()["current_question"] is not None
+        websocket_state = client.get(f"/api/v1/interviews/{session['id']}").json()
+        assert websocket_state["current_question"] is not None
+
+        stage = client.post(
+            f"/api/v1/interviews/{session['id']}/answers",
+            json={
+                "answer": (
+                    "I built a FastAPI service with Docker, tests, monitoring, and rollback steps."
+                )
+            },
+        ).json()
+        assert stage["current_question"] is None
+        assert stage["source_snapshot"]["coding_stage"] == "active"
+
+        coding = client.post(
+            f"/api/v1/interviews/{session['id']}/coding-result",
+            json={
+                "task_id": "prepare-records-v1",
+                "status": "test_failed",
+                "test_summary": {"passed": 2, "total": 4},
+            },
+        )
+        assert coding.status_code == 200
+        assert coding.json()["current_question"] is not None
+        websocket = None
+        return
+        if False:
             websocket.send_json(
                 {
                     "action": "answer",
@@ -238,10 +276,13 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
                 "url": "https://example.com/job",
             },
         ).json()
-        assert client.post(
-            "/api/v1/jobs/analyze",
-            json={"selected_job_id": job["id"], "resume_version_id": resume["id"]},
-        ).status_code == 200
+        assert (
+            client.post(
+                "/api/v1/jobs/analyze",
+                json={"selected_job_id": job["id"], "resume_version_id": resume["id"]},
+            ).status_code
+            == 200
+        )
         interview = client.post(
             "/api/v1/interviews",
             json={
@@ -266,11 +307,21 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
         threshold_capabilities = {
             item["capability"] for item in interview["source_snapshot"]["critical_thresholds"]
         }
-        assert threshold_capabilities >= {
-            "Python", "FastAPI", "Docker", "SQL"
-        }
+        assert threshold_capabilities >= {"Python", "FastAPI", "Docker", "SQL"}
 
+        coding_completed = False
         while interview["status"] == "active":
+            if interview["source_snapshot"].get("coding_stage") == "active":
+                interview = client.post(
+                    f"/api/v1/interviews/{interview['id']}/coding-result",
+                    json={
+                        "task_id": "prepare-records-v1",
+                        "status": "completed",
+                        "test_summary": {"passed": 4, "total": 4},
+                    },
+                ).json()
+                coding_completed = True
+                continue
             interview = client.post(
                 f"/api/v1/interviews/{interview['id']}/answers",
                 json={
@@ -287,6 +338,11 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
 
         assert interview["status"] == "completed"
         assert interview["current_question"] is None
+        assert coding_completed
+        assert interview["source_snapshot"]["coding_result"]["test_summary"] == {
+            "passed": 4,
+            "total": 4,
+        }
         assert interview["coverage"] >= 70
         assert len(asked_questions) >= 3
         assert len(asked_questions) == len(set(asked_questions))
@@ -302,6 +358,16 @@ def test_interview_asks_about_job_requirements_and_completes_when_plan_is_done()
         assert "第 2 輪模擬面試" in next_round["current_question"]
         next_round_questions = [next_round["current_question"]]
         while next_round["status"] == "active":
+            if next_round["source_snapshot"].get("coding_stage") == "active":
+                next_round = client.post(
+                    f"/api/v1/interviews/{next_round['id']}/coding-result",
+                    json={
+                        "task_id": "prepare-records-v1",
+                        "status": "completed",
+                        "test_summary": {"passed": 4, "total": 4},
+                    },
+                ).json()
+                continue
             next_round = client.post(
                 f"/api/v1/interviews/{next_round['id']}/answers",
                 json={

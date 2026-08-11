@@ -23,6 +23,48 @@ export type RepositorySelection = {
 type SelectionDraft = RepositorySelection & { pathText: string };
 type RetentionChoice = "preserve" | "delete";
 
+/**
+ * GitHub returns to the site root in a new window. That window has the
+ * session cookie but not the opener's in-memory React account state, so the
+ * callback must not depend on the member-only repository panel being shown.
+ */
+export function GitHubInstallationCallback() {
+  const handled = useRef(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (handled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const state = params.get("state");
+    const installationId = Number(params.get("installation_id"));
+    if (!state || !Number.isInteger(installationId) || installationId <= 0) return;
+
+    handled.current = true;
+    let active = true;
+    const opener = window.opener;
+    void completeGitHubInstallation(state, installationId)
+      .then(() => {
+        window.history.replaceState({}, "", window.location.pathname);
+        if (opener) {
+          opener.postMessage({ type: "github-installation-complete" }, window.location.origin);
+          window.close();
+          return;
+        }
+        if (active) setMessage("GitHub App connected. You can close this page and return to the app.");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setMessage(error instanceof Error ? error.message : "Unable to complete the GitHub App connection.");
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return message ? <p className="summary" role="status">{message}</p> : null;
+}
+
 function normalisePaths(value: string): string[] {
   return value
     .split("\n")
@@ -80,7 +122,7 @@ export function RepositoryManagementPanel({
   }, [refresh]);
 
   useEffect(() => {
-    if (callbackHandled.current) return;
+    if (callbackHandled.current || window.location.search.includes("state=")) return;
     const params = new URLSearchParams(window.location.search);
     const state = params.get("state");
     const installationId = Number(params.get("installation_id"));

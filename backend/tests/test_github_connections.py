@@ -62,6 +62,7 @@ def _app() -> TestClient:
         smtp_ready=True,
     )
     app = FastAPI()
+
     def provider() -> AuthService:
         return auth
 
@@ -73,12 +74,13 @@ def _app() -> TestClient:
 
 
 def _register_and_login(client: TestClient, email: str) -> str:
-    assert client.post(
-        "/api/v1/auth/register/request", json={"email": email, "password": "Member-password-123"}
-    ).status_code == 202
-    assert client.post(
-        "/api/v1/auth/register/verify", json={"email": email, "code": "000000"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/register/request",
+            json={"email": email, "password": "Member-password-123"},
+        ).status_code
+        == 201
+    )
     response = client.post(
         "/api/v1/auth/login", json={"email": email, "password": "Member-password-123"}
     )
@@ -119,9 +121,13 @@ def test_github_app_connection_is_owner_scoped_one_time_and_returns_only_safe_me
             ],
         }
         assert "never-store-me" not in completed.text
-        assert client.post(
-            "/api/v1/github/installations/callback", json={"state": state, "installation_id": 42}
-        ).status_code == 400
+        assert (
+            client.post(
+                "/api/v1/github/installations/callback",
+                json={"state": state, "installation_id": 42},
+            ).status_code
+            == 400
+        )
 
         repositories = client.get("/api/v1/github/repositories")
         assert repositories.status_code == 200
@@ -149,11 +155,17 @@ def test_disconnect_hides_connection_from_other_users() -> None:
         second_token = _register_and_login(client, "second@example.com")
         client.cookies.set("session", first_token)
         state = parse_qs(
-            urlparse(client.post("/api/v1/github/installations/authorize").json()["installation_url"]).query
+            urlparse(
+                client.post("/api/v1/github/installations/authorize").json()["installation_url"]
+            ).query
         )["state"][0]
-        assert client.post(
-            "/api/v1/github/installations/callback", json={"state": state, "installation_id": 42}
-        ).status_code == 201
+        assert (
+            client.post(
+                "/api/v1/github/installations/callback",
+                json={"state": state, "installation_id": 42},
+            ).status_code
+            == 201
+        )
         assert client.delete("/api/v1/github/installations/1").status_code == 204
         assert client.get("/api/v1/github/installations").json() == []
 
@@ -167,11 +179,17 @@ def test_scope_resolves_selected_repository_branch_to_an_immutable_commit() -> N
         token = _register_and_login(client, "member@example.com")
         client.cookies.set("session", token)
         state = parse_qs(
-            urlparse(client.post("/api/v1/github/installations/authorize").json()["installation_url"]).query
+            urlparse(
+                client.post("/api/v1/github/installations/authorize").json()["installation_url"]
+            ).query
         )["state"][0]
-        assert client.post(
-            "/api/v1/github/installations/callback", json={"state": state, "installation_id": 42}
-        ).status_code == 201
+        assert (
+            client.post(
+                "/api/v1/github/installations/callback",
+                json={"state": state, "installation_id": 42},
+            ).status_code
+            == 201
+        )
 
         scope = client.post(
             "/api/v1/matches/scopes",
@@ -205,11 +223,17 @@ def test_scope_uses_the_repository_default_branch_when_no_branch_is_selected() -
         token = _register_and_login(client, "default-branch@example.com")
         client.cookies.set("session", token)
         state = parse_qs(
-            urlparse(client.post("/api/v1/github/installations/authorize").json()["installation_url"]).query
+            urlparse(
+                client.post("/api/v1/github/installations/authorize").json()["installation_url"]
+            ).query
         )["state"][0]
-        assert client.post(
-            "/api/v1/github/installations/callback", json={"state": state, "installation_id": 42}
-        ).status_code == 201
+        assert (
+            client.post(
+                "/api/v1/github/installations/callback",
+                json={"state": state, "installation_id": 42},
+            ).status_code
+            == 201
+        )
 
         scope = client.post(
             "/api/v1/matches/scopes",

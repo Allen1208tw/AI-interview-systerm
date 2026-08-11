@@ -39,6 +39,28 @@ describe("InterviewPanel", () => {
     fireEvent.click(await screen.findByRole("button", { name: "重新進行模擬面試" }));
     expect(screen.getByRole("button", { name: /開始模擬面試/ })).toBeInTheDocument();
   });
+
+  it("does not show the coding task alongside a general interview question", async () => {
+    vi.mocked(startInterview).mockResolvedValue({
+      id: 55, status: "active", duration_minutes: 15, remaining_seconds: 900,
+      coverage_target: 70, coverage: 0, interview_readiness: 0, composite_score: 0,
+      current_question: "Explain your design.",
+      source_snapshot: {
+        job_title: "Python Engineer", repositories: [],
+        coding_task: {
+          id: "prepare-records-v1", title: "Coding challenge", focus: "Python",
+          prompt: "Implement the function.", starter_code: "pass",
+        },
+      },
+      unevaluated_capabilities: ["Python"], critical_threshold_met: false, grade: "pending", evidence_cards: [],
+    });
+    render(<InterviewPanel selectedJobId={7} resumeVersionId={3} repositories={[]} />);
+
+    fireEvent.click(screen.getByRole("button"));
+
+    expect(await screen.findByText("Explain your design.")).toBeInTheDocument();
+    expect(document.querySelector(".coding-task")).toBeNull();
+  });
   it("counts down the remaining interview time every second", async () => {
     vi.useFakeTimers();
     vi.mocked(startInterview).mockResolvedValue({

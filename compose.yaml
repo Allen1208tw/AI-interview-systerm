@@ -24,13 +24,22 @@ services:
       timeout: 3s
       retries: 20
 
+  backup-init:
+    image: busybox:1.36
+    command: ["sh", "-c", "chown -R 10001:10001 /var/lib/ai-interview-backups"]
+    volumes:
+      - business-backups:/var/lib/ai-interview-backups
+
   api:
     build: ./backend
     env_file: .env
+    volumes:
+      - business-backups:/var/lib/ai-interview-backups
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
       sandbox-controller: { condition: service_started }
+      backup-init: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=2)"]
       interval: 5s
@@ -40,9 +49,13 @@ services:
   worker:
     build: ./backend
     command: ["python", "-m", "app.worker"]
+    stop_grace_period: 30s
     env_file: .env
+    volumes:
+      - business-backups:/var/lib/ai-interview-backups
     depends_on:
       redis: { condition: service_healthy }
+      backup-init: { condition: service_completed_successfully }
 
   sandbox-runner:
     build: ./sandbox
@@ -84,3 +97,4 @@ volumes:
   redis-data:
   caddy-data:
   caddy-config:
+  business-backups:

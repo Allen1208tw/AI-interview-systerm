@@ -28,12 +28,12 @@ class Settings(BaseSettings):
     github_app_id: int | None = Field(default=None, alias="GITHUB_APP_ID")
     github_app_slug: str | None = Field(default=None, alias="GITHUB_APP_SLUG")
     github_app_private_key: str | None = Field(default=None, alias="GITHUB_APP_PRIVATE_KEY")
-    openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
     openai_model: str = Field(default="gpt-4.1-mini", alias="OPENAI_MODEL")
     sandbox_controller_url: str = Field(
         default="http://sandbox-controller:8080",
         alias="SANDBOX_CONTROLLER_URL",
     )
+    backup_directory: str = Field(default="/var/lib/ai-interview-backups", alias="BACKUP_DIRECTORY")
 
     @field_validator(
         "bootstrap_owner_email",
@@ -41,7 +41,6 @@ class Settings(BaseSettings):
         "github_app_id",
         "github_app_slug",
         "github_app_private_key",
-        "openai_api_key",
         mode="before",
     )
     @classmethod

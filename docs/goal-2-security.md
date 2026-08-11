@@ -6,7 +6,7 @@
 2. 將 `APP_ADDRESS` 改成 Windows 主機在區網上的固定 IPv4。可先執行：
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/check-fixed-ip.ps1 -ExpectedAddress 192.168.1.100
+   powershell -ExecutionPolicy Bypass -File scripts/check-fixed-ip.ps1 -ExpectedAddress 192.168.1.101
    ```
 
 3. 以系統管理員身分建立只允許 Private 網路的 TCP 443 規則：
@@ -36,6 +36,6 @@ ai-interview stop
 powershell -ExecutionPolicy Bypass -File scripts/export-caddy-root-cert.ps1
 ```
 
-這只會下載 `certs/caddy-root.crt`，不會偷偷修改信任設定。請在 Windows 的「受信任的根憑證授權單位」手動匯入；macOS 則在「鑰匙圈存取」匯入後，將憑證設定為永遠信任。完成後以 `https://<APP_ADDRESS>/` 測試 HTTPS，再確認需要 WebSocket 的頁面可正常連線。
+這只會下載 `certs/caddy-root.crt`，不會偷偷修改信任設定。請在 Windows 的「受信任的根憑證授權單位」手動匯入。完成後以 `https://<APP_ADDRESS>/` 測試 HTTPS，再確認需要 WebSocket 的頁面可正常連線。macOS 不納入第一版支援範圍。
 
 Caddy 的 CA 與設定位於 `caddy-data`、`caddy-config` named volumes；更新容器不會重新產生 CA。停止 Compose 後，區網端口不再提供服務。

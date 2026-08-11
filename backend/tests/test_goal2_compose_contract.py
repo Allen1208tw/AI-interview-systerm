@@ -13,7 +13,7 @@ def test_caddy_is_the_only_public_entrypoint() -> None:
 
     assert set(services) == {
         "caddy", "web", "api", "worker", "mysql", "redis",
-        "sandbox-controller", "sandbox-runner",
+        "sandbox-controller", "sandbox-runner", "backup-init",
     }
     assert services["caddy"]["ports"] == ["443:443"]
     assert services["caddy"]["environment"]["APP_ADDRESS"] == (
@@ -27,6 +27,7 @@ def test_caddy_is_the_only_public_entrypoint() -> None:
         "redis",
         "sandbox-controller",
         "sandbox-runner",
+        "backup-init",
     ):
         assert "ports" not in services[name]
 

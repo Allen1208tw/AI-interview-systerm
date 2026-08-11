@@ -52,6 +52,9 @@ export class InformationIssuesError extends Error {
 }
 
 export type JobAnalysis = {
+  id?: number;
+  selected_job_id?: number;
+  resume_version_id?: number;
   job_title: string;
   job_language_requirement: string;
   score: number;
@@ -76,6 +79,32 @@ export type JobAnalysis = {
   }>;
   repository_warnings?: string[];
 };
+
+export type AnalysisReportOptions = {
+  resumes: Array<{ id: number; version: number }>;
+  analyses: Array<{ id: number; version: number; resume_version_id: number; score: number; created_at: string }>;
+  interviews: Array<{ id: number; version: number; resume_version_id: number; status: string; created_at: string }>;
+};
+
+export async function getAnalysisReportOptions(selectedJobId: number): Promise<AnalysisReportOptions> {
+  const response = await fetch(`/api/v1/jobs/analysis-reports/options?selected_job_id=${selectedJobId}`, { credentials: "include" });
+  const body = (await response.json()) as Partial<AnalysisReportOptions> & { detail?: string };
+  if (!response.ok) throw new Error(body.detail ?? "無法取得報告版本");
+  return { resumes: body.resumes ?? [], analyses: body.analyses ?? [], interviews: body.interviews ?? [] };
+}
+
+export async function downloadAnalysisReportPdf(analysisId: number, interviewId?: number): Promise<void> {
+  const response = await fetch("/api/v1/jobs/analysis-reports/pdf", {
+    method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+    body: JSON.stringify({ analysis_id: analysisId, interview_id: interviewId }),
+  });
+  if (!response.ok) {
+    const body = (await response.json()) as { detail?: string };
+    throw new Error(body.detail ?? "無法下載分析報告 PDF");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a"); link.href = url; link.download = "履歷職缺分析報告.pdf"; link.click(); URL.revokeObjectURL(url);
+}
 
 export async function searchJobs(keyword: string, locations: string[]): Promise<{
   results: JobListing[];
@@ -170,6 +199,9 @@ export async function analyseJob(
     throw new Error(message);
   }
   return {
+    id: body.id,
+    selected_job_id: body.selected_job_id,
+    resume_version_id: body.resume_version_id,
     job_title: body.job_title ?? "",
     job_language_requirement: body.job_language_requirement ?? "",
     score: body.score ?? 0,
