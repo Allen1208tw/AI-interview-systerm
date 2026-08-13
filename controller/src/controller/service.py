@@ -24,6 +24,10 @@ class ControllerError(RuntimeError):
     """A user-actionable Docker controller failure."""
 
 
+class SandboxCapacityError(RuntimeError):
+    """Raised instead of allowing concurrent submissions to exhaust the host."""
+
+
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 SandboxRunner = Callable[[Sequence[str], str], subprocess.CompletedProcess[str]]
 
@@ -69,17 +73,30 @@ class DockerSandbox:
 
     image = "ai-interview-python-sandbox:local"
 
-    def __init__(self, runner: SandboxRunner | None = None) -> None:
+    def __init__(
+        self, runner: SandboxRunner | None = None, max_concurrent: int = 4
+    ) -> None:
         self._runner = runner or self._run
+        self._capacity = threading.BoundedSemaphore(max_concurrent)
 
     def execute(self, source: str) -> dict[str, str]:
+        if not self._capacity.acquire(blocking=False):
+            raise SandboxCapacityError("The sandbox is at capacity")
+        try:
+            return self._execute_bounded(source)
+        finally:
+            self._capacity.release()
+
+    def _execute_bounded(self, source: str) -> dict[str, str]:
         args = (
-            "docker", "run", "--rm", "-i", "--network", "none", "--read-only",
+            "docker", "run", "--rm", "-i", "--pull", "never",
+            "--network", "none", "--read-only", "--ipc", "none",
             "--tmpfs", f"/tmp:rw,nosuid,nodev,size={ExecutionLimits.tmpfs}",
             "--user", "10001:10001", "--cap-drop", "ALL",
             "--security-opt", "no-new-privileges", "--pids-limit", ExecutionLimits.processes,
             "--cpus", ExecutionLimits.cpus, "--memory", ExecutionLimits.memory,
             "--memory-swap", ExecutionLimits.memory,
+            "--ulimit", "nofile=128:128",
             "--ulimit", f"fsize={ExecutionLimits.output_bytes}:{ExecutionLimits.output_bytes}",
             self.image,
         )
@@ -132,8 +149,16 @@ class DockerSandbox:
         assert process.stderr is not None
         output = _BoundedOutput(ExecutionLimits.output_bytes)
         readers = (
-            threading.Thread(target=_read_stream, args=(process.stdout, output.add_stdout), daemon=True),
-            threading.Thread(target=_read_stream, args=(process.stderr, output.add_stderr), daemon=True),
+            threading.Thread(
+                target=_read_stream,
+                args=(process.stdout, output.add_stdout),
+                daemon=True,
+            ),
+            threading.Thread(
+                target=_read_stream,
+                args=(process.stderr, output.add_stderr),
+                daemon=True,
+            ),
         )
         for reader in readers:
             reader.start()
@@ -149,7 +174,9 @@ class DockerSandbox:
                 if time.monotonic() >= deadline:
                     process.kill()
                     process.wait()
-                    raise subprocess.TimeoutExpired(list(args), ExecutionLimits.execution_timeout_seconds)
+                    raise subprocess.TimeoutExpired(
+                        list(args), ExecutionLimits.execution_timeout_seconds
+                    )
                 time.sleep(0.01)
             for reader in readers:
                 reader.join()

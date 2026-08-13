@@ -10,11 +10,12 @@ from app.documents.service import DocumentError, DocumentService
 
 class DocumentCreateRequest(BaseModel):
     kind: str = Field(pattern="^(resume|job)$")
-    raw_text: str | None = None
-    content_base64: str | None = None
+    raw_text: str | None = Field(default=None, max_length=200_000)
+    # 8 MiB decoded input plus Base64 overhead. Caddy also enforces a whole-body cap.
+    content_base64: str | None = Field(default=None, max_length=11_184_812)
     source_type: str = Field(default="text", pattern="^(text|pdf|docx)$")
-    filename: str | None = None
-    source_uri: str | None = None
+    filename: str | None = Field(default=None, max_length=255)
+    source_uri: str | None = Field(default=None, max_length=2048)
 
 
 def create_documents_router(provider: Callable[[], AuthService]) -> APIRouter:

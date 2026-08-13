@@ -13,7 +13,7 @@ def test_owner_can_reset_a_member_password_and_revoke_existing_sessions() -> Non
         now=lambda: datetime(2026, 8, 10, tzinfo=UTC),
         bootstrap_owner=("owner@example.com", "Owner-password-123"),
     )
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         assert client.post(
             "/api/v1/auth/register/request",
             json={"email": "member@example.com", "password": "Member-password-123"},
@@ -54,7 +54,7 @@ def test_owner_can_permanently_delete_a_selected_member() -> None:
         now=lambda: datetime(2026, 8, 10, tzinfo=UTC),
         bootstrap_owner=("owner@example.com", "Owner-password-123"),
     )
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         assert client.post(
             "/api/v1/auth/register/request",
             json={"email": "member@example.com", "password": "Member-password-123"},
@@ -87,7 +87,7 @@ def test_owner_can_delete_a_surplus_owner_but_not_their_own_account() -> None:
         now=lambda: datetime(2026, 8, 10, tzinfo=UTC),
         bootstrap_owner=("owner@example.com", "Owner-password-123"),
     )
-    with TestClient(app) as client:
+    with TestClient(app, base_url="https://testserver") as client:
         assert client.post(
             "/api/v1/auth/register/request",
             json={"email": "surplus@example.com", "password": "Surplus-password-123"},

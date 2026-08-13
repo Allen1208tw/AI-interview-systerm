@@ -5,7 +5,19 @@
 
 {$APP_ADDRESS}:443 {
     tls internal
-    reverse_proxy web:5173 {
+    request_body {
+        max_size 12MB
+    }
+    header {
+        -Server
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' wss:; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    }
+    reverse_proxy web:8080 {
         header_up X-Real-IP {remote_host}
         header_up X-Forwarded-For {remote_host}
     }

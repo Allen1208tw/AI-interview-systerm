@@ -65,14 +65,18 @@ def create_auth_router(provider: Callable[[], AuthService]) -> APIRouter:
     @router.post("/login")
     def login(payload: LoginRequest, request: Request, response: Response) -> dict[str, str]:
         try:
-            user, token = provider().login(str(payload.email), payload.password)
+            user, token = provider().login(
+                str(payload.email), payload.password, source_ip(request)
+            )
         except AuthError as error:
             raise translate_error(error) from error
         response.set_cookie(
             "session",
             token,
             httponly=True,
-            secure=request.url.scheme == "https",
+            # This application is only published through the HTTPS Caddy entrypoint.
+            # Deriving this flag from the internal proxy hop dropped Secure in production.
+            secure=True,
             samesite="strict",
             path="/",
         )
