@@ -41,8 +41,8 @@
 ### 1. 取得程式碼與建立設定
 
 ```powershell
-git clone https://github.com/Allen1208tw/AI-interview-systerm.git
-cd AI-interview-systerm
+git clone https://github.com/Allen1208tw/AI-interview-system.git
+cd AI-interview-system
 Copy-Item .env.example .env
 ```
 
