@@ -232,9 +232,16 @@ def test_report_requires_completed_sources_and_owner_access() -> None:
     report = service.create(token, result_id, None)
     auth.request_registration("other@example.com", "Other-password-123", "127.0.0.2")
     _, other_token = auth.login("other@example.com", "Other-password-123")
-    with pytest.raises(ReportError) as error:
-        service.get(other_token, int(report["id"]))
-    assert error.value.status_code == 404
+    assert service.list(other_token) == []
+    for read_other_report in (
+        service.get,
+        service.compare_latest,
+        service.pdf,
+        service.comparison_pdf,
+    ):
+        with pytest.raises(ReportError) as error:
+            read_other_report(other_token, int(report["id"]))
+        assert error.value.status_code == 404
 
 
 def test_latest_report_compares_only_its_immediately_previous_snapshot() -> None:

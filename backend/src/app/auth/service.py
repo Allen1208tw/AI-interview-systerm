@@ -211,8 +211,13 @@ class AuthService:
             challenge.consumed_at = None
         self._deliver_code(email, code)
 
-    def login(self, email: str, password: str) -> tuple[User, str]:
+    def login(
+        self, email: str, password: str, source_ip: str = "service"
+    ) -> tuple[User, str]:
         email = email.strip().lower()
+        # Bound online password guessing before running the expensive Argon2 check.
+        self._consume_rate_limit("login_ip", source_ip, 30, timedelta(minutes=15))
+        self._consume_rate_limit("login_email", email, 10, timedelta(minutes=15))
         with self.sessions.begin() as db:
             user = db.scalar(select(User).where(User.email == email))
             if user is None or not verify_password(password, user.password_hash):

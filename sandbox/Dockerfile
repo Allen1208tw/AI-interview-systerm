@@ -6,7 +6,8 @@ ARG SCIKIT_LEARN_VERSION=1.5.2
 
 # Install the reviewed data tools at image-build time. The runtime sandbox has
 # no network, so submissions cannot fetch or replace dependencies.
-RUN python -m pip install --no-cache-dir --disable-pip-version-check \
+RUN python -m pip install --no-cache-dir --upgrade "pip>=26.1.2" \
+    && python -m pip install --no-cache-dir --disable-pip-version-check \
     --index-url https://pypi.org/simple \
     "numpy==${NUMPY_VERSION}" \
     "pandas==${PANDAS_VERSION}" \

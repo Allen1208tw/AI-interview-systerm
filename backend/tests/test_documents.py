@@ -24,6 +24,20 @@ def test_local_parser_handles_text_docx_and_rejects_unreadable_pdf() -> None:
         parse_content("pdf", None, base64.b64encode(b"not-a-pdf").decode())
 
 
+def test_parser_rejects_oversized_uploads_and_docx_expansion() -> None:
+    with pytest.raises(DocumentError, match="8 MB"):
+        parse_content("pdf", None, base64.b64encode(b"x" * (8 * 1024 * 1024 + 1)).decode())
+
+    import io
+    import zipfile
+
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", b"x" * (4 * 1024 * 1024 + 1))
+    with pytest.raises(DocumentError, match="DOCX 解壓內容過大"):
+        parse_content("docx", None, base64.b64encode(stream.getvalue()).decode())
+
+
 class Mailer:
     def send_code(self, recipient: str, code: str, smtp_settings: dict[str, object]) -> None:
         del recipient, code, smtp_settings

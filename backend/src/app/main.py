@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -70,6 +71,7 @@ def create_app(
     openai_key_factory: OpenAIKeyFactory | None = None,
     use_shared_openai_runtime: bool = False,
     backup_directory: str = "/var/lib/ai-interview-backups",
+    expose_api_docs: bool = True,
 ) -> FastAPI:
     auth_service: AuthService | None = None
 
@@ -83,6 +85,9 @@ def create_app(
         title="AI 履歷分析與模擬面試系統",
         version="0.1.0",
         lifespan=lifespan,
+        docs_url="/docs" if expose_api_docs else None,
+        redoc_url="/redoc" if expose_api_docs else None,
+        openapi_url="/openapi.json" if expose_api_docs else None,
     )
 
     def fixed_provider() -> HealthService:
@@ -222,4 +227,7 @@ def create_app(
     return app
 
 
-app = create_app(use_shared_openai_runtime=True)
+app = create_app(
+    use_shared_openai_runtime=True,
+    expose_api_docs=os.getenv("APP_ENV", "development") != "production",
+)

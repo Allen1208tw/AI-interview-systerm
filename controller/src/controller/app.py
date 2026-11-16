@@ -1,7 +1,7 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from .service import DockerSandbox
+from .service import DockerSandbox, SandboxCapacityError
 
 
 class ExecutionRequest(BaseModel):
@@ -14,7 +14,10 @@ def create_app(sandbox: DockerSandbox | None = None) -> FastAPI:
 
     @app.post("/v1/executions")
     def execute(payload: ExecutionRequest) -> dict[str, str]:
-        return executor.execute(payload.source)
+        try:
+            return executor.execute(payload.source)
+        except SandboxCapacityError as error:
+            raise HTTPException(429, detail="程式執行服務忙碌中，請稍後再試。") from error
     return app
 
 

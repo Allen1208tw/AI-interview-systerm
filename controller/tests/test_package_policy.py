@@ -1,5 +1,4 @@
 import pytest
-
 from controller.packages import ApprovedPackagePolicy, PackagePolicyError
 
 

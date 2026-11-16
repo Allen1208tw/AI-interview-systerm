@@ -82,3 +82,36 @@ def test_caller_supplied_forwarded_for_cannot_bypass_ip_limit() -> None:
             ).status_code
             == 429
         )
+
+
+def test_login_cookie_is_secure_and_password_guessing_is_limited() -> None:
+    app = create_app(
+        auth_database_url="sqlite+pysqlite:///:memory:",
+        now=lambda: datetime(2026, 8, 1, 12, 0, tzinfo=UTC),
+        bootstrap_owner=("owner@example.com", "Owner-password-123"),
+    )
+    with TestClient(app, base_url="https://testserver") as client:
+        success = client.post(
+            "/api/v1/auth/login",
+            json={"email": "owner@example.com", "password": "Owner-password-123"},
+        )
+        cookie = success.headers["set-cookie"].lower()
+        assert "secure" in cookie
+        assert "httponly" in cookie
+        assert "samesite=strict" in cookie
+
+        for _ in range(9):
+            assert (
+                client.post(
+                    "/api/v1/auth/login",
+                    json={"email": "owner@example.com", "password": "wrong-password"},
+                ).status_code
+                == 401
+            )
+        assert (
+            client.post(
+                "/api/v1/auth/login",
+                json={"email": "owner@example.com", "password": "wrong-password"},
+            ).status_code
+            == 429
+        )
